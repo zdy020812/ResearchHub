@@ -11,3 +11,6 @@ infra/captured-mail/
 
 .data/
 frontend/public/pdfjs/
+**/.venv/
+**/__pycache__/
+*.pyc

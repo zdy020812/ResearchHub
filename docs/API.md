@@ -1,4 +1,4 @@
-# ResearchHub API（M0 / M1 / M2）
+# ResearchHub API（M0 / M1 / M2 / M3a）
 
 前端同源地址 `http://127.0.0.1:5174`；后端本机端口 18080。成功响应为资源对象，错误统一为 `{code, message, requestId, data}`，同时返回 HTTP 401/403/400/429/503 等真实状态，响应头携带 `X-Request-Id`。
 
@@ -68,3 +68,9 @@ curl -b /tmp/rh-cookie -c /tmp/rh-cookie \
 文档上传、元数据、鉴权内容、收藏和公共管理接口详见 [M2 接口与存储说明](M2.md)。上传返回已上传的真实文档，不返回尚未实现的索引任务；当前 indexStatus 为 NOT_INDEXED。
 
 M2 标签选项：`GET /api/documents/tags?scope=private/public` 和 `GET /api/admin/documents/tags`，返回去重标签数组，范围与对应文档库权限保持一致，覆盖全部分页。
+
+## M3a 任务 API
+
+接口、DTO、幂等规则和 Worker 回调详见 [M3a API](M3A.md#api)。本人接口为 `/api/ai/tasks`、`/api/ai/quota`，管理视图为 `/api/admin/tasks`。创建使用 `Idempotency-Key` 和既有 Cookie/CSRF；新任务 202，重复 200，改内容复用 key 409，额度不足 429。详情返回 `{task,prompt,result,mock:true}`；他人详情包括管理员均 404。管理员分页不返回私人标题/输入/结果。
+
+`/internal/ai/tasks/{id}/start|progress|finish` 只接受独立 `X-Worker-Token`，不使用用户 Cookie，不向前端暴露该凭据。M3a 不提供 `/retry`、`/events` 或用户级配额调整接口；主动使用相同内容新建是新意图、新任务和一次新计次。

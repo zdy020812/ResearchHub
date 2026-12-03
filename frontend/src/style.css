@@ -918,6 +918,112 @@ a {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.taskQuotaGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 600px) {
+  .taskPageHead {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .taskPageHead > .ant-space {
+    align-self: flex-end;
+  }
+}
+.taskQuotaGrid strong {
+  display: block;
+  font-size: 32px;
+  color: #20334e;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+.taskQuotaGrid .ant-card-body {
+  padding: 20px 24px;
+}
+.taskQuotaPolicy {
+  font-size: 12px;
+  margin-top: 12px !important;
+}
+.taskToolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 22px 0 18px;
+}
+.taskTitle.ant-btn {
+  padding: 0;
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 320px;
+}
+.taskListCard .ant-card-body {
+  padding: 12px 18px;
+}
+.taskDetailDrawer h3.ant-typography {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.taskTimestamps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #8b98aa;
+  margin: 12px 0 20px;
+}
+.taskDetailSection {
+  margin: 24px 0;
+}
+.taskPrompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f5f7fb;
+  border-radius: 10px;
+  padding: 16px;
+  line-height: 1.8;
+  color: #53667e;
+}
+.taskResult {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.taskResult blockquote {
+  border-left: 3px solid #91b2db;
+  margin-left: 0;
+  padding-left: 16px;
+  color: #71819a;
+}
+.taskResult pre {
+  overflow: auto;
+  background: #f5f7fb;
+  padding: 14px;
+  border-radius: 8px;
+}
+@media (max-width: 600px) {
+  .taskQuotaGrid {
+    gap: 8px;
+  }
+  .taskQuotaGrid .ant-card-body {
+    padding: 14px 12px;
+  }
+  .taskQuotaGrid strong {
+    font-size: 26px;
+  }
+  .taskQuotaGrid .ant-typography {
+    font-size: 12px;
+  }
+  .taskListCard .ant-card-body {
+    padding: 8px;
+  }
+  .taskDetailDrawer .ant-drawer-body {
+    padding: 20px;
+  }
+}
 .profileCard h3 {
   overflow-wrap: anywhere;
 }

@@ -34,6 +34,7 @@ import {
   LogoutOutlined,
   TeamOutlined,
   UserOutlined,
+  ExperimentOutlined,
 } from "@ant-design/icons";
 import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
@@ -42,6 +43,7 @@ import Login from "./auth/Login";
 import UserAvatar from "./profile/UserAvatar";
 import AvatarEditor from "./profile/AvatarEditor";
 const Library = lazy(() => import("./library/Library"));
+const TaskCenter = lazy(() => import("./tasks/TaskCenter"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
 function App() {
@@ -127,6 +129,11 @@ function App() {
                       label: <Link to="/library">资料库</Link>,
                     },
                     {
+                      key: "/tasks",
+                      icon: <ExperimentOutlined />,
+                      label: <Link to="/tasks">任务中心</Link>,
+                    },
+                    {
                       key: "/profile",
                       icon: <UserOutlined />,
                       label: <Link to="/profile">个人信息</Link>,
@@ -139,6 +146,11 @@ function App() {
                             label: (
                               <Link to="/admin/library">公共文档管理</Link>
                             ),
+                          },
+                          {
+                            key: "/admin/tasks",
+                            icon: <ExperimentOutlined />,
+                            label: <Link to="/admin/tasks">任务运维</Link>,
                           },
                           {
                             key: "/admin/users",
@@ -181,8 +193,12 @@ function App() {
                   <Link to="/dashboard">工作台</Link>
                   <Link to="/profile">个人信息</Link>
                   <Link to="/library">资料库</Link>
+                  <Link to="/tasks">任务中心</Link>
                   {user.role === "ADMIN" && (
-                    <Link to="/admin/users">用户管理</Link>
+                    <>
+                      <Link to="/admin/tasks">任务运维</Link>
+                      <Link to="/admin/users">用户管理</Link>
+                    </>
                   )}
                 </nav>
                 <Content className="content">
@@ -202,6 +218,26 @@ function App() {
                             nav("/login");
                           }}
                         />
+                      }
+                    />
+                    <Route
+                      path="tasks"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <TaskCenter />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="admin/tasks"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <TaskCenter admin />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
                       }
                     />
                     <Route
@@ -263,14 +299,23 @@ function Dashboard({ user }: { user: User }) {
           <div className="heroEyebrow">从清晰的起点，开始每一次探索</div>
           <h2>你的研究，正在这里汇聚。</h2>
           <p>
-            把论文和笔记收进私人资料库，或浏览实验室公共知识。AI
-            任务与资源预约将在后续开放。
+            把论文和笔记收进私人资料库，浏览实验室公共知识，或在任务中心体验后台模拟任务。
           </p>
         </div>
         <div className="heroShape">✦</div>
       </div>
       <div className="sectionTitle">当前可用</div>
       <div className="cardGrid">
+        <Card>
+          <div className="featureIcon">
+            <ExperimentOutlined />
+          </div>
+          <Title level={4}>任务中心</Title>
+          <Paragraph type="secondary">
+            创建模拟任务，查看排队进度、失败和已保存的结果。
+          </Paragraph>
+          <Link to="/tasks">打开任务中心 →</Link>
+        </Card>
         <Card>
           <div className="featureIcon">
             <BookOutlined />

@@ -13,7 +13,8 @@
     "prebuild": "node scripts/copy-pdf-assets.mjs",
     "test:m2": "node ../tests/browser-m2.cjs",
     "test:profile": "node ../tests/browser-profile.cjs",
-    "test:avatar": "node ../tests/browser-avatar.cjs"
+    "test:avatar": "node ../tests/browser-avatar.cjs",
+    "test:m3a": "node ../tests/browser-m3a.cjs"
   },
   "dependencies": {
     "@ant-design/icons": "5.6.1",

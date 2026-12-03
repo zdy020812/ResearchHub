@@ -56,3 +56,6 @@ app:
   storage-root: ${DOCUMENT_STORAGE_ROOT:../.data/documents}
   avatar-storage-root: ${AVATAR_STORAGE_ROOT:../.data/avatars}
   document-cache-enabled: ${DOCUMENT_CACHE_ENABLED:true}
+  ai-worker-token: ${AI_WORKER_TOKEN:}
+  ai-daily-task-limit: ${AI_DAILY_TASK_LIMIT:20}
+  ai-timezone: ${AI_TIMEZONE:Asia/Shanghai}
