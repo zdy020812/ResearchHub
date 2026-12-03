@@ -36,7 +36,7 @@ public class AdminInit implements ApplicationRunner {
     if (existing == null) {
       User u = new User();
       u.email = email;
-      u.nickname = email.substring(0, email.indexOf('@'));
+      u.nickname = "";
       if (password != null && !password.isEmpty()) u.passwordHash = passwords.encode(password);
       u.role = 1;
       u.status = 1;

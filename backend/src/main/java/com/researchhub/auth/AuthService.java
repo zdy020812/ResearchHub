@@ -145,7 +145,7 @@ public class AuthService {
     if (user == null) {
       User created = new User();
       created.email = email;
-      created.nickname = email.substring(0, email.indexOf('@'));
+      created.nickname = "";
       created.role = 0;
       created.status = 1;
       created.authVersion = 0L;
@@ -200,6 +200,27 @@ public class AuthService {
       throw new ApiException(400, "BAD_CREDENTIALS", "账号或密码错误");
     }
     return createSession(user, rememberMe, response);
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public User updateNickname(User actor, String raw, String requestId) {
+    // 昵称只影响展示；空白表示未设置，不影响登录凭据和其他设备的登录状态。
+    String nickname =
+        raw.replaceAll("^[\\p{javaWhitespace}\\p{Zs}]+|[\\p{javaWhitespace}\\p{Zs}]+$", "");
+    if (nickname.codePoints().anyMatch(Character::isISOControl))
+      throw new ApiException(400, "BAD_NICKNAME", "昵称不能包含换行等控制字符");
+    // 只更新当前用户的昵称，避免把请求中的角色、状态等字段带入更新。
+    int updated =
+        users.update(
+            null,
+            new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<User>()
+                .eq("id", actor.id)
+                .eq("status", 1)
+                .eq("auth_version", actor.authVersion)
+                .set("nickname", nickname));
+    if (updated != 1) throw expired();
+    audit(actor.id, "PROFILE_UPDATE", actor.id, requestId);
+    return users.selectById(actor.id);
   }
 
   @org.springframework.transaction.annotation.Transactional

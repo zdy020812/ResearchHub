@@ -29,12 +29,13 @@ import {
 } from "antd";
 import {
   BookOutlined,
+  EditOutlined,
   DashboardOutlined,
   LogoutOutlined,
   TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { api, type User, type AdminUser } from "./api";
+import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
 import "./style.css";
 import Login from "./auth/Login";
@@ -155,7 +156,7 @@ function App() {
                     <Tag color="blue">
                       {user.role === "ADMIN" ? "管理员" : "普通用户"}
                     </Tag>
-                    <Text>{user.nickname}</Text>
+                    <Text>{displayName(user)}</Text>
                     <Button
                       type="text"
                       icon={<LogoutOutlined />}
@@ -192,6 +193,7 @@ function App() {
                       element={
                         <Profile
                           user={user}
+                          onProfileChanged={setUser}
                           onPasswordChanged={() => {
                             setUser(null);
                             nav("/login");
@@ -248,7 +250,7 @@ function Dashboard({ user }: { user: User }) {
       <div className="pageHead">
         <div>
           <div className="eyebrow">RESEARCH WORKSPACE</div>
-          <Title level={2}>你好，{user.nickname}</Title>
+          <Title level={2}>你好，{displayName(user)}</Title>
           <Paragraph type="secondary">欢迎来到你的科研工作台。</Paragraph>
         </div>
         <Tag color="green">已连接真实服务</Tag>
@@ -301,13 +303,35 @@ function Dashboard({ user }: { user: User }) {
 function Profile({
   user,
   onPasswordChanged,
+  onProfileChanged,
 }: {
   user: User;
+  onProfileChanged: (updated: User) => void;
   onPasswordChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
+  const [nicknameOpen, setNicknameOpen] = useState(false),
+    [nicknameSaving, setNicknameSaving] = useState(false);
+  const [nicknameForm] = Form.useForm();
+  async function saveNickname() {
+    try {
+      const values = await nicknameForm.validateFields();
+      setNicknameSaving(true);
+      const updated = await api<User>("/me", {
+        method: "PATCH",
+        body: JSON.stringify({ nickname: values.nickname?.trim() ?? "" }),
+      });
+      onProfileChanged(updated);
+      setNicknameOpen(false);
+      message.success("昵称已更新");
+    } catch (e) {
+      if (e instanceof Error) message.error(e.message);
+    } finally {
+      setNicknameSaving(false);
+    }
+  }
   async function savePassword() {
     try {
       const values = await form.validateFields();
@@ -340,8 +364,10 @@ function Profile({
         </div>
       </div>
       <Card className="profileCard">
-        <div className="avatar">{user.nickname[0]?.toUpperCase()}</div>
-        <Title level={3}>{user.nickname}</Title>
+        <div className="avatar">
+          {Array.from(displayName(user))[0]?.toUpperCase()}
+        </div>
+        <Title level={3}>{displayName(user)}</Title>
         <Tag color={user.role === "ADMIN" ? "gold" : "blue"}>
           {user.role === "ADMIN" ? "管理员" : "普通用户"}
         </Tag>
@@ -349,15 +375,74 @@ function Profile({
           <span>邮箱地址</span>
           <b>{user.email}</b>
         </div>
-        <div className="infoRow">
-          <span>用户 ID</span>
-          <b>{user.id}</b>
+        <div className="infoRow nicknameRow">
+          <span>昵称</span>
+          <Space>
+            <b>
+              {user.nickname?.trim() || <Text type="secondary">未设置</Text>}
+            </b>
+            <Button
+              aria-label="修改昵称"
+              type="link"
+              icon={<EditOutlined />}
+              onClick={() => {
+                nicknameForm.setFieldsValue({ nickname: user.nickname ?? "" });
+                setNicknameOpen(true);
+              }}
+            >
+              修改
+            </Button>
+          </Space>
         </div>
         <div className="infoRow">
           <span>账号状态</span>
           <b>正常</b>
         </div>
       </Card>
+      <Modal
+        open={nicknameOpen}
+        title="修改昵称"
+        okText="保存昵称"
+        cancelText="取消"
+        confirmLoading={nicknameSaving}
+        onCancel={() => !nicknameSaving && setNicknameOpen(false)}
+        onOk={saveNickname}
+      >
+        <Form
+          form={nicknameForm}
+          layout="vertical"
+          requiredMark={false}
+          disabled={nicknameSaving}
+          style={{ marginTop: 20 }}
+        >
+          <Form.Item
+            name="nickname"
+            label="昵称"
+            rules={[
+              { max: 40, message: "昵称最多 40 个字符" },
+              {
+                validator: (_, value) =>
+                  !value || !/[\u0000-\u001f\u007f-\u009f]/.test(value)
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("昵称不能包含换行等控制字符")),
+              },
+            ]}
+          >
+            <Input
+              maxLength={40}
+              showCount
+              placeholder="填写你希望展示的昵称"
+              autoComplete="nickname"
+              onPressEnter={() => {
+                if (!nicknameSaving) void saveNickname();
+              }}
+            />
+          </Form.Item>
+          <Text type="secondary">
+            填写后，平台将优先显示昵称；留空则显示完整注册邮箱。
+          </Text>
+        </Form>
+      </Modal>
       <Card className="securityCard" title="账号安全">
         <div className="securityRow">
           <div>
@@ -519,10 +604,12 @@ function AdminUsers() {
             {
               title: "成员",
               dataIndex: "nickname",
-              render: (n: string, u: AdminUser) => (
+              render: (_: string, u: AdminUser) => (
                 <div>
-                  <b>{n}</b>
-                  <div className="muted">{u.email}</div>
+                  <b>{displayName(u)}</b>
+                  {displayName(u) !== u.email && (
+                    <div className="muted">{u.email}</div>
+                  )}
                 </div>
               ),
             },

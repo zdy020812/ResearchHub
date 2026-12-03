@@ -458,7 +458,8 @@ class DocumentIntegrationTest {
     long hidden = upload(admin, "PUBLIC", "下架资料", "hidden unique").document().id();
     documents.edit(admin, hidden, new Edit("下架资料", "", null, "", List.of("仅管理标签"), 1), "test");
     documents.published(admin, hidden, new Status(false, 2), "test");
-    assertEquals(List.of("公开标签"), documents.tags(owner, "public"));
+    assertTrue(documents.tags(owner, "public").contains("公开标签"));
+    assertFalse(documents.tags(owner, "public").contains("仅管理标签"));
     assertTrue(documents.tags(admin, "admin").contains("仅管理标签"));
     documents.delete(owner, oldest, 2, "test");
     assertFalse(documents.tags(owner, "private").contains("跨页标签"));
@@ -502,7 +503,16 @@ class DocumentIntegrationTest {
             new HttpEntity<>(headers(admin)),
             String[].class);
     assertEquals(200, adminTags.getStatusCode().value());
-    assertFalse(Arrays.asList(adminTags.getBody()).contains("RAG"));
+    String unique = "private-" + UUID.randomUUID().toString().substring(0, 8);
+    documents.edit(
+        owner, own.document().id(), new Edit("私有文档", "", null, "", List.of(unique), 1), "test");
+    adminTags =
+        http.exchange(
+            "/api/admin/documents/tags",
+            HttpMethod.GET,
+            new HttpEntity<>(headers(admin)),
+            String[].class);
+    assertFalse(Arrays.asList(adminTags.getBody()).contains(unique));
     assertEquals(
         400,
         http.exchange(

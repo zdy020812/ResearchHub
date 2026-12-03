@@ -68,6 +68,23 @@ a {
   background: white;
   border-bottom: 1px solid #e9edf3;
   padding: 0 34px;
+  gap: 12px;
+}
+.topbar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar > .ant-space {
+  flex-shrink: 0;
+}
+.topbar .ant-typography {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .content {
   padding: 36px;
@@ -83,6 +100,10 @@ a {
 }
 .pageHead h2 {
   margin: 6px 0 4px;
+  overflow-wrap: anywhere;
+}
+.pageHead > div {
+  min-width: 0;
 }
 .eyebrow,
 .miniLabel {
@@ -167,11 +188,20 @@ a {
   padding: 17px 4px;
   border-top: 1px solid #eef1f5;
   text-align: left;
+  gap: 16px;
+  align-items: center;
+}
+.infoRow > span {
+  flex-shrink: 0;
+}
+.infoRow b {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .infoRow:first-of-type {
   margin-top: 25px;
 }
-.infoRow span,
+.infoRow > span,
 .muted {
   color: #8a97a8;
 }
@@ -274,6 +304,9 @@ a {
   margin-top: 26px;
 }
 @media (max-width: 800px) {
+  .profileCard {
+    padding: 0;
+  }
   .loginPage {
     display: block;
   }
@@ -611,4 +644,13 @@ a {
   .libraryTools > span:last-child {
     margin-left: auto;
   }
+}
+
+.nicknameRow .ant-space {
+  min-width: 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.profileCard h3 {
+  overflow-wrap: anywhere;
 }

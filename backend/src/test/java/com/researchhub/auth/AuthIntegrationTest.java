@@ -132,6 +132,7 @@ class AuthIntegrationTest {
     assertEquals(400, forged.getStatusCode().value());
     var result = c.login(email, code);
     assertEquals("USER", result.getBody().get("role"));
+    assertEquals("", result.getBody().get("nickname"));
     assertEquals(400, c.login(email, code).getStatusCode().value());
     assertEquals(403, c.request("/api/admin/users", HttpMethod.GET, null).getStatusCode().value());
     assertEquals(200, c.request("/api/me", HttpMethod.GET, null).getStatusCode().value());
@@ -457,5 +458,65 @@ class AuthIntegrationTest {
             .value());
     assertFalse(redis.hasKey(key));
     assertEquals(401, user.request("/api/me", HttpMethod.GET, null).getStatusCode().value());
+  }
+
+  @Test
+  void nicknameUpdatesAndClearsWithoutRevokingLogin() {
+    Client client = new Client();
+    Long id = login(client);
+    String token = client.cookies.get("rh_session");
+    long version = users.selectById(id).authVersion;
+    var updated = client.request("/api/me", HttpMethod.PATCH, Map.of("nickname", "  科研小伙伴  "));
+    assertEquals(200, updated.getStatusCode().value());
+    assertEquals("科研小伙伴", updated.getBody().get("nickname"));
+    assertEquals(
+        "科研小伙伴", client.request("/api/me", HttpMethod.GET, null).getBody().get("nickname"));
+    assertEquals(token, client.cookies.get("rh_session"));
+    assertEquals(version, users.selectById(id).authVersion);
+    assertEquals(
+        200,
+        client
+            .request("/api/me", HttpMethod.PATCH, Map.of("nickname", "科研小伙伴"))
+            .getStatusCode()
+            .value());
+    var cleared = client.request("/api/me", HttpMethod.PATCH, Map.of("nickname", " \u3000\u00a0 "));
+    assertEquals(200, cleared.getStatusCode().value());
+    assertEquals("", cleared.getBody().get("nickname"));
+    assertEquals("", users.selectById(id).nickname);
+    assertEquals(200, client.request("/api/me", HttpMethod.GET, null).getStatusCode().value());
+    assertEquals(
+        3,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM audit_log WHERE actor_id=? AND action='PROFILE_UPDATE'",
+            Integer.class,
+            id));
+  }
+
+  @Test
+  void nicknameEndpointRejectsInvalidInputAndCannotEditAnotherUserOrRole() {
+    Client client = new Client();
+    Long id = login(client);
+    Client other = new Client();
+    Long otherId = login(other);
+    for (Object body :
+        List.of(
+            Map.of(),
+            Collections.singletonMap("nickname", null),
+            Map.of("nickname", "x".repeat(41)),
+            Map.of("nickname", "bad\nname"),
+            Map.of("nickname", "new", "role", 1),
+            Map.of("nickname", "new", "id", otherId),
+            Map.of("nickname", "new", "email", "forged@example.org"))) {
+      assertEquals(400, client.request("/api/me", HttpMethod.PATCH, body).getStatusCode().value());
+    }
+    assertEquals(0, users.selectById(id).role);
+    assertEquals("", users.selectById(id).nickname);
+    assertEquals("", users.selectById(otherId).nickname);
+    assertEquals(
+        401,
+        new Client()
+            .request("/api/me", HttpMethod.PATCH, Map.of("nickname", "anonymous"))
+            .getStatusCode()
+            .value());
   }
 }

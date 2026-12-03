@@ -7,6 +7,9 @@ export type User = {
   hasPassword: boolean;
 };
 export type AdminUser = User & { status: "ENABLED" | "DISABLED" };
+export function displayName(user: Pick<User, "nickname" | "email">): string {
+  return user.nickname?.trim() || user.email;
+}
 export class ApiError extends Error {
   constructor(
     message: string,

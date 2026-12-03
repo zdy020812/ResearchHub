@@ -1,6 +1,6 @@
 # ResearchHub — AI 科研协作与资源调度平台
 
-当前交付 **M0 + M1 + M2**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户管理。前后端均连接真实本机服务。M2 已实现私人 PDF/Markdown 资料库、预览、标签/收藏、公共文档管理与缓存。AI、GPU、社区功能尚未实现。
+当前交付 **M0 + M1 + M2**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户管理与昵称修改。前后端均连接真实本机服务。M2 已实现私人 PDF/Markdown 资料库、预览、标签/收藏、公共文档管理与缓存。AI、GPU、社区功能尚未实现。
 
 ## 技术与目录
 
@@ -106,6 +106,7 @@ docker compose -f infra/compose.yaml up -d
 ./scripts/frontend.sh run typecheck
 ./scripts/frontend.sh run build
 ./scripts/frontend.sh run test:remember # 真实 Chrome 关闭/重开回归；仅密码登录，不发邮件
+./scripts/frontend.sh run test:profile  # 需先打包后端并启动前后端；临时账号验收昵称修改，不发邮件
 python3 tests/e2e.py                # 打包后运行，需 Python SMTP 捕获器；临时启两个实例并清理
 USE_LOCAL_MAIL=1 ./scripts/frontend.sh run test:e2e # 需后端同样用 USE_LOCAL_MAIL=1 启动；详见登录扩展说明
 ```
@@ -127,6 +128,8 @@ USE_LOCAL_MAIL=1 ./scripts/frontend.sh run test:e2e # 需后端同样用 USE_LOC
 详细实际结果见 [测试报告](docs/TEST_REPORT.md)，接口见 [API](docs/API.md)，当前范围与下一步见 [开发进度](docs/PROGRESS.md)。页面截图在 `docs/images/`。
 
 “保持登录”只在本地保存邮箱，密码交由浏览器密码管理器保存；退出、修改密码和禁用账号仍会使相关会话失效。已有旧会话维持原期限，重新登录并保持勾选后启用 7 天模式。
+
+在 [个人信息](http://127.0.0.1:5174/profile) 点击昵称旁的“修改”，可设置最长 40 字符的昵称，也可清空。平台统一优先显示昵称；未设置时显示完整注册邮箱。保存立即生效并持久化，不影响登录状态；其他设备刷新后可见。个人信息不再显示用户 ID。启动时 Flyway V6 自动清除旧版本生成的邮箱前缀昵称，保留其他昵称。
 
 
 ## M2 文档资料库

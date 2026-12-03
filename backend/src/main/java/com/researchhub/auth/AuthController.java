@@ -35,6 +35,8 @@ public class AuthController {
     }
   }
 
+  public record ProfileBody(@NotNull @Size(max = 40) String nickname) {}
+
   public record PasswordBody(String currentPassword, @NotBlank String newPassword) {}
 
   public record UserView(
@@ -88,6 +90,15 @@ public class AuthController {
   @GetMapping("/api/me")
   public UserView me(HttpServletRequest r) {
     return UserView.of(auth.current(r));
+  }
+
+  @PatchMapping("/api/me")
+  public UserView profile(@Valid @RequestBody ProfileBody body, HttpServletRequest request) {
+    return UserView.of(
+        auth.updateNickname(
+            auth.current(request),
+            body.nickname(),
+            String.valueOf(request.getAttribute("requestId"))));
   }
 
   @PutMapping("/api/me/password")
