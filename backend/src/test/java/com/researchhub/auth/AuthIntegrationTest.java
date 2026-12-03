@@ -3,24 +3,33 @@ package com.researchhub.auth;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.researchhub.user.AvatarService;
+import com.researchhub.user.AvatarStorage;
 import com.researchhub.user.User;
 import com.researchhub.user.UserMapper;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.util.LinkedMultiValueMap;
 
 /** 使用真实 researchhub / Redis DB 6，邮件替身只用于获取本次随机验证码。 */
 @SpringBootTest(
@@ -28,23 +37,34 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     properties = "management.health.mail.enabled=false")
 class AuthIntegrationTest {
   static final String PREFIX = "researchhub:test:" + UUID.randomUUID() + ":";
+  static final Path AVATAR_ROOT = avatarRoot();
+
+  static Path avatarRoot() {
+    try {
+      return Files.createTempDirectory("researchhub-avatar-test-");
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
 
   @DynamicPropertySource
   static void config(DynamicPropertyRegistry registry) {
     registry.add("app.redis-prefix", () -> PREFIX);
+    registry.add("app.avatar-storage-root", () -> AVATAR_ROOT.toString());
   }
 
   @Autowired TestRestTemplate http;
   @Autowired StringRedisTemplate redis;
   @Autowired UserMapper users;
   @Autowired JdbcTemplate jdbc;
+  @Autowired AvatarService avatars;
   @MockitoBean JavaMailSender mail;
   final List<Long> createdUsers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
   class Client {
     final Map<String, String> cookies = new HashMap<>();
 
-    ResponseEntity<Map> request(String path, HttpMethod method, Object data) {
+    HttpHeaders headers() {
       HttpHeaders headers = new HttpHeaders();
       headers.setContentType(MediaType.APPLICATION_JSON);
       headers.setOrigin("http://127.0.0.1:5174");
@@ -55,8 +75,12 @@ class AuthIntegrationTest {
               .reduce((a, b) -> a + "; " + b)
               .orElse(""));
       if (cookies.containsKey("rh_csrf")) headers.set("X-CSRF-Token", cookies.get("rh_csrf"));
+      return headers;
+    }
+
+    ResponseEntity<Map> request(String path, HttpMethod method, Object data) {
       ResponseEntity<Map> response =
-          http.exchange(path, method, new HttpEntity<>(data, headers), Map.class);
+          http.exchange(path, method, new HttpEntity<>(data, headers()), Map.class);
       for (String cookie : response.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE)) {
         String[] pair = cookie.split(";", 2)[0].split("=", 2);
         cookies.put(pair[0], pair.length == 2 ? pair[1] : "");
@@ -112,13 +136,58 @@ class AuthIntegrationTest {
   }
 
   @AfterEach
-  void cleanup() {
+  void cleanup() throws IOException {
     // 仅清理随机测试前缀和明确记录的测试用户，禁止清库或通配业务数据。
     Set<String> keys = redis.keys(PREFIX + "*");
     if (keys != null && !keys.isEmpty()) redis.delete(keys);
     for (Long id : new HashSet<>(createdUsers)) {
       jdbc.update("DELETE FROM audit_log WHERE target_user_id=? OR actor_id=?", id, id);
       users.deleteById(id);
+    }
+    try (var files = Files.list(AVATAR_ROOT)) {
+      for (Path file : files.toList()) Files.delete(file);
+    }
+  }
+
+  @AfterAll
+  static void removeAvatarTestDirectory() throws IOException {
+    Files.deleteIfExists(AVATAR_ROOT);
+  }
+
+  static byte[] image(int width, int height, String format) throws IOException {
+    BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+    var graphics = image.createGraphics();
+    graphics.setColor(java.awt.Color.BLUE);
+    graphics.fillRect(0, 0, width, height);
+    graphics.dispose();
+    var bytes = new ByteArrayOutputStream();
+    assertTrue(ImageIO.write(image, format, bytes));
+    return bytes.toByteArray();
+  }
+
+  ResponseEntity<Map> uploadAvatar(Client client, byte[] bytes, String name) {
+    var form = new LinkedMultiValueMap<String, Object>();
+    form.add(
+        "file",
+        new ByteArrayResource(bytes) {
+          @Override
+          public String getFilename() {
+            return name;
+          }
+        });
+    HttpHeaders headers = client.headers();
+    headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+    return http.exchange(
+        "/api/me/avatar", HttpMethod.POST, new HttpEntity<>(form, headers), Map.class);
+  }
+
+  ResponseEntity<byte[]> avatar(Client client, String url) {
+    return http.exchange(url, HttpMethod.GET, new HttpEntity<>(client.headers()), byte[].class);
+  }
+
+  long avatarFiles() throws IOException {
+    try (var files = Files.list(AVATAR_ROOT)) {
+      return files.count();
     }
   }
 
@@ -518,5 +587,196 @@ class AuthIntegrationTest {
             .request("/api/me", HttpMethod.PATCH, Map.of("nickname", "anonymous"))
             .getStatusCode()
             .value());
+  }
+
+  @Test
+  void avatarUploadReplaceAndRemoveArePersistentAndKeepSessions() throws Exception {
+    Client owner = new Client(), viewer = new Client();
+    Long id = login(owner);
+    login(viewer);
+    String token = owner.cookies.get("rh_session");
+    long version = users.selectById(id).authVersion;
+    var uploaded = uploadAvatar(owner, image(800, 400, "jpeg"), "photo.jpg");
+    assertEquals(200, uploaded.getStatusCode().value());
+    String first = (String) uploaded.getBody().get("avatar");
+    assertTrue(first.matches("/api/avatars/[a-f0-9-]{36}\\.png"));
+    var content = avatar(viewer, first);
+    assertEquals(200, content.getStatusCode().value());
+    assertEquals(MediaType.IMAGE_PNG, content.getHeaders().getContentType());
+    assertTrue(content.getHeaders().getCacheControl().contains("no-store"));
+    BufferedImage thumb = ImageIO.read(new ByteArrayInputStream(content.getBody()));
+    assertEquals(512, thumb.getWidth());
+    assertEquals(512, thumb.getHeight());
+    assertEquals(401, avatar(new Client(), first).getStatusCode().value());
+    assertEquals(first, owner.request("/api/me", HttpMethod.GET, null).getBody().get("avatar"));
+    String second =
+        (String) uploadAvatar(owner, image(240, 400, "png"), "photo.png").getBody().get("avatar");
+    assertNotEquals(first, second);
+    assertEquals(404, avatar(viewer, first).getStatusCode().value());
+    assertFalse(
+        Files.exists(AVATAR_ROOT.resolve(first.substring(AvatarStorage.URL_PREFIX.length()))));
+    assertEquals(1, avatarFiles());
+    assertEquals(token, owner.cookies.get("rh_session"));
+    assertEquals(version, users.selectById(id).authVersion);
+    assertEquals(200, avatar(owner, second).getStatusCode().value());
+    var removed = owner.request("/api/me/avatar", HttpMethod.DELETE, null);
+    assertEquals(200, removed.getStatusCode().value());
+    assertNull(removed.getBody().get("avatar"));
+    assertNull(users.selectById(id).avatar);
+    assertEquals(0, avatarFiles());
+    assertEquals(404, avatar(viewer, second).getStatusCode().value());
+    assertEquals(
+        3,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM audit_log WHERE actor_id=? AND action IN"
+                + " ('AVATAR_UPDATE','AVATAR_REMOVE')",
+            Integer.class,
+            id));
+  }
+
+  @Test
+  void invalidAvatarOrCsrfCannotChangeExistingProfile() throws Exception {
+    Client owner = new Client(), other = new Client();
+    Long id = login(owner), otherId = login(other);
+    byte[] png = image(32, 64, "png");
+    String existing = (String) uploadAvatar(owner, png, "photo.png").getBody().get("avatar");
+    for (var file :
+        List.of(
+            new MockMultipartFile("file", "image.svg", "image/svg+xml", "<svg/>".getBytes()),
+            new MockMultipartFile("file", "fake.jpg", "image/jpeg", "<svg/>".getBytes()),
+            new MockMultipartFile("file", "broken.png", "image/png", new byte[] {1, 2, 3}),
+            new MockMultipartFile("file", "empty.png", "image/png", new byte[0]),
+            new MockMultipartFile(
+                "file", "large.png", "image/png", new byte[5 * 1024 * 1024 + 1]))) {
+      assertEquals(
+          400,
+          uploadAvatar(owner, file.getBytes(), file.getOriginalFilename()).getStatusCode().value());
+    }
+    assertEquals(401, uploadAvatar(new Client(), png, "photo.png").getStatusCode().value());
+    HttpHeaders invalid = owner.headers();
+    invalid.set("X-CSRF-Token", "forged");
+    assertEquals(
+        403,
+        http.exchange(
+                "/api/me/avatar", HttpMethod.DELETE, new HttpEntity<>(null, invalid), Map.class)
+            .getStatusCode()
+            .value());
+    // 没有可操作他人的写入路径；上传表单即使夹带 id，仍只更新当前登录者。
+    var form = new LinkedMultiValueMap<String, Object>();
+    form.add(
+        "file",
+        new ByteArrayResource(png) {
+          @Override
+          public String getFilename() {
+            return "photo.png";
+          }
+        });
+    form.add("id", otherId.toString());
+    HttpHeaders headers = owner.headers();
+    headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+    assertEquals(
+        200,
+        http.exchange("/api/me/avatar", HttpMethod.POST, new HttpEntity<>(form, headers), Map.class)
+            .getStatusCode()
+            .value());
+    assertNull(users.selectById(otherId).avatar);
+    assertNotNull(users.selectById(id).avatar);
+    assertNotEquals(existing, users.selectById(id).avatar);
+    assertEquals(1, avatarFiles());
+    jdbc.update("UPDATE app_user SET status=0 WHERE id=?", id);
+    assertEquals(404, avatar(other, users.selectById(id).avatar).getStatusCode().value());
+  }
+
+  @Test
+  void avatarRollbackAndConcurrentReplacementKeepOnlyCommittedImage() throws Exception {
+    Client client = new Client();
+    Long id = login(client);
+    byte[] png = image(60, 100, "png");
+    String original = (String) uploadAvatar(client, png, "photo.png").getBody().get("avatar");
+    User stale = users.selectById(id);
+    stale.authVersion++;
+    assertThrows(
+        com.researchhub.common.ApiException.class,
+        () ->
+            avatars.upload(
+                stale, new MockMultipartFile("file", "new.png", "image/png", png), "test"));
+    assertEquals(original, users.selectById(id).avatar);
+    assertEquals(1, avatarFiles());
+    User actor = users.selectById(id);
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      var first =
+          executor.submit(
+              () ->
+                  avatars.upload(
+                      actor, new MockMultipartFile("file", "a.png", "image/png", png), "test-a"));
+      var second =
+          executor.submit(
+              () ->
+                  avatars.upload(
+                      actor, new MockMultipartFile("file", "b.png", "image/png", png), "test-b"));
+      Set<String> urls =
+          Set.of(first.get(15, TimeUnit.SECONDS).avatar, second.get(15, TimeUnit.SECONDS).avatar);
+      assertEquals(2, urls.size());
+      assertTrue(urls.contains(users.selectById(id).avatar));
+      assertEquals(1, avatarFiles());
+      assertEquals(200, avatar(client, users.selectById(id).avatar).getStatusCode().value());
+      assertEquals(404, avatar(client, original).getStatusCode().value());
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  void largeAvatarDimensionsAreAcceptedAndDecodedWithSampling() throws Exception {
+    Client client = new Client();
+    login(client);
+    // 以扫描行生成 4000 万像素 PNG，避免测试夹具本身分配完整大图的内存。
+    var compressed = new ByteArrayOutputStream();
+    byte[] row = new byte[1 + 10_000 * 3];
+    for (int x = 1; x < row.length; x += 3) {
+      row[x] = 0x12;
+      row[x + 1] = 0x7a;
+      row[x + 2] = (byte) 0xbb;
+    }
+    try (var deflater = new java.util.zip.DeflaterOutputStream(compressed)) {
+      for (int y = 0; y < 4000; y++) deflater.write(row);
+    }
+    var bytes = new ByteArrayOutputStream();
+    var out = new DataOutputStream(bytes);
+    out.write(new byte[] {(byte) 137, 80, 78, 71, 13, 10, 26, 10});
+    var headerBytes = new ByteArrayOutputStream();
+    var header = new DataOutputStream(headerBytes);
+    header.writeInt(10_000);
+    header.writeInt(4000);
+    header.write(new byte[] {8, 2, 0, 0, 0});
+    pngChunk(out, "IHDR", headerBytes.toByteArray());
+    pngChunk(out, "IDAT", compressed.toByteArray());
+    pngChunk(out, "IEND", new byte[0]);
+    assertTrue(bytes.size() < 5 * 1024 * 1024);
+    var result = uploadAvatar(client, bytes.toByteArray(), "large-dimensions.png");
+    assertEquals(200, result.getStatusCode().value());
+    var response = avatar(client, (String) result.getBody().get("avatar"));
+    BufferedImage thumbnail = ImageIO.read(new ByteArrayInputStream(response.getBody()));
+    assertEquals(512, thumbnail.getWidth());
+    assertEquals(512, thumbnail.getHeight());
+    assertEquals(0xff127abb, thumbnail.getRGB(256, 256));
+    assertEquals(1, avatarFiles());
+    assertEquals(
+        200, uploadAvatar(client, image(4097, 1, "png"), "wide.png").getStatusCode().value());
+    assertEquals(
+        200, uploadAvatar(client, image(1, 5000, "png"), "tall.png").getStatusCode().value());
+    assertEquals(1, avatarFiles());
+  }
+
+  static void pngChunk(DataOutputStream out, String type, byte[] data) throws IOException {
+    byte[] kind = type.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    out.writeInt(data.length);
+    out.write(kind);
+    out.write(data);
+    var crc = new java.util.zip.CRC32();
+    crc.update(kind);
+    crc.update(data);
+    out.writeInt((int) crc.getValue());
   }
 }

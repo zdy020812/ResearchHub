@@ -6,7 +6,10 @@ export type User = {
   role: "USER" | "ADMIN";
   hasPassword: boolean;
 };
-export type AdminUser = User & { status: "ENABLED" | "DISABLED" };
+export type AdminUser = Pick<
+  User,
+  "id" | "email" | "nickname" | "avatar" | "role"
+> & { status: "ENABLED" | "DISABLED" };
 export function displayName(user: Pick<User, "nickname" | "email">): string {
   return user.nickname?.trim() || user.email;
 }
@@ -36,7 +39,9 @@ export async function api<T>(
     credentials: "same-origin",
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...(options.method && options.method !== "GET"
         ? { "X-CSRF-Token": csrf() }
         : {}),

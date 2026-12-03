@@ -31,8 +31,10 @@ import {
 } from "@ant-design/icons";
 import { api } from "../api";
 import { type DocumentView, type Edit, uploadDocument } from "./documents";
+import DocumentSummary from "./DocumentSummary";
+import DocumentDetails from "./DocumentDetails";
 const Preview = lazy(() => import("./Preview"));
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 export default function Library({ admin = false }: { admin?: boolean }) {
   const [scope, setScope] = useState("private"),
     [search, setSearch] = useState(""),
@@ -50,6 +52,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     [file, setFile] = useState<File>(),
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(0),
+    [details, setDetails] = useState<number>(),
     [preview, setPreview] = useState<number>();
   const [form] = Form.useForm();
   const [tags, setTags] = useState<string[]>([]),
@@ -375,12 +378,10 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                     {d.authors || "未填写作者"}
                     {d.publicationYear ? ` · ${d.publicationYear}` : ""}
                   </div>
-                  <Paragraph
-                    className="documentDescription"
-                    ellipsis={{ rows: 2 }}
-                  >
-                    {d.description || "暂无描述"}
-                  </Paragraph>
+                  <DocumentSummary
+                    description={d.description}
+                    onRead={() => setDetails(d.id)}
+                  />
                   <div className="documentTags">
                     {d.tags.map((t) => (
                       <Tag
@@ -585,6 +586,17 @@ export default function Library({ admin = false }: { admin?: boolean }) {
           {busy && !editing && <Progress percent={progress} />}
         </Form>
       </Modal>
+      {details !== undefined && (
+        <DocumentDetails
+          key={details}
+          id={details}
+          onClose={() => setDetails(undefined)}
+          onPreview={(id) => {
+            setDetails(undefined);
+            setPreview(id);
+          }}
+        />
+      )}
       {preview !== undefined && (
         <Suspense fallback={<Spin />}>
           <Preview

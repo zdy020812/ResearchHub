@@ -46,7 +46,7 @@ public class ApiErrors {
 
   @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
   public ResponseEntity<?> tooLarge(Exception e, HttpServletRequest request) {
-    return error(413, "FILE_TOO_LARGE", "文件超过大小限制（PDF 20 MB，Markdown 2 MB）", request);
+    return error(413, "FILE_TOO_LARGE", "文件超过大小限制（头像 5 MB，PDF 20 MB，Markdown 2 MB）", request);
   }
 
   @ExceptionHandler(org.springframework.dao.DataAccessException.class)

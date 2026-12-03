@@ -54,4 +54,5 @@ app:
   allowed-origins: ${ALLOWED_ORIGINS:http://127.0.0.1:5174,http://localhost:5174,http://127.0.0.1:18080,http://127.0.0.1:18081}
   mail-from: ${MAIL_FROM:no-reply@researchhub.local}
   storage-root: ${DOCUMENT_STORAGE_ROOT:../.data/documents}
+  avatar-storage-root: ${AVATAR_STORAGE_ROOT:../.data/avatars}
   document-cache-enabled: ${DOCUMENT_CACHE_ENABLED:true}

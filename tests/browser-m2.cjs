@@ -137,6 +137,18 @@ function pdf() {
 const markdown = Buffer.from(
   "# M2 Markdown Preview\n\nSynthetic research note.\n\n| Model | Score |\n| --- | --- |\n| Baseline | 0.8 |\n\n<script>window.__m2Injected = true</script>\n\n![external](https://example.org/m2-external-image.png)\n",
 );
+const editedNoteTitle =
+  "论文阅读笔记 · 已整理 —— 从资料整理到实验复现：面向实验室科研协作的知识组织、证据追溯与研究方法评估";
+const fullDescription =
+  "研究背景\n" +
+  "本文讨论科研资料整理与协作中的实际问题，给出方法、实验设置与结果分析，说明如何通过完整描述快速判断资料是否适合当前研究。".repeat(
+    10,
+  ) +
+  "\n\n方法与结论\n" +
+  "实验覆盖多个场景，并保留原始结果以便复现。".repeat(8) +
+  "\n\n<script>window.__descriptionInjected=true</script>\nhttps://example.org/" +
+  "long-reference-".repeat(14) +
+  "\n描述结束：所有段落均应完整保留。";
 let browser;
 const errors = [];
 (async () => {
@@ -195,7 +207,14 @@ const errors = [];
       await page.getByRole("button", { name: "进入工作台" }).click();
       await page.waitForURL("**/dashboard");
     }
-    async function upload(page, title, name, buffer, publicDoc = false) {
+    async function upload(
+      page,
+      title,
+      name,
+      buffer,
+      publicDoc = false,
+      description = "",
+    ) {
       await page
         .getByRole("button", {
           name: new RegExp(publicDoc ? "导入公共文档" : "上传文档"),
@@ -211,6 +230,7 @@ const errors = [];
       await modal
         .getByLabel("作者", { exact: true })
         .fill("ResearchHub synthetic fixture");
+      await modal.getByLabel("描述", { exact: true }).fill(description);
       const tagInput = modal.getByRole("combobox", { name: "标签" });
       for (const tag of publicDoc
         ? ["公共标签"]
@@ -249,7 +269,14 @@ const errors = [];
       .first()
       .click();
     await user.getByText("还没有文档，上传第一篇论文或笔记吧").waitFor();
-    const mdId = await upload(user, "论文阅读笔记", "note.md", markdown);
+    const mdId = await upload(
+      user,
+      "论文阅读笔记",
+      "note.md",
+      markdown,
+      false,
+      fullDescription,
+    );
     let note = await card(user, "论文阅读笔记");
     await note.getByRole("button", { name: "收藏", exact: true }).click();
     await note.getByRole("button", { name: "取消收藏", exact: true }).waitFor();
@@ -257,14 +284,148 @@ const errors = [];
     await user
       .getByRole("dialog")
       .getByLabel("标题", { exact: true })
-      .fill("论文阅读笔记 · 已整理");
+      .fill(editedNoteTitle);
     await user
       .getByRole("dialog")
       .getByRole("button", { name: /保\s*存/ })
       .click();
     await user.getByRole("dialog").waitFor({ state: "hidden" });
-    note = await card(user, "论文阅读笔记 · 已整理");
-    await note.getByRole("button", { name: /预\s*览/ }).click();
+    note = await card(user, editedNoteTitle);
+    await user
+      .locator(".ant-message-notice")
+      .last()
+      .waitFor({ state: "hidden" });
+    // 长描述详情不展开卡片，关闭后保留查询、标签、收藏开关和页面位置。
+    const summarySearch = user.getByPlaceholder("搜索标题、作者或描述");
+    await summarySearch.fill("论文阅读笔记");
+    await summarySearch.press("Enter");
+    await user.getByRole("switch", { name: "仅看收藏" }).click();
+    const summaryTag = user.getByRole("combobox", { name: "按标签筛选" });
+    await summaryTag.click();
+    await user
+      .locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+      )
+      .filter({ hasText: /^RAG$/ })
+      .click();
+    await user.setViewportSize({ width: 1440, height: 700 });
+    const readMore = note.getByRole("button", {
+      name: "查看完整描述",
+      exact: true,
+    });
+    await user.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await readMore.scrollIntoViewIfNeeded();
+    const listScroll = await user.evaluate(() => scrollY),
+      cardHeight = (await note.boundingBox()).height;
+    await readMore.click();
+    let details = user.locator(".documentDetailsDrawer");
+    await details
+      .getByRole("heading", { name: editedNoteTitle, exact: true })
+      .waitFor();
+    assert.equal(
+      await details.locator(".documentFullDescription").textContent(),
+      fullDescription,
+    );
+    assert.equal(
+      await details
+        .locator(".documentFullDescription")
+        .evaluate((el) => getComputedStyle(el).whiteSpace),
+      "pre-wrap",
+    );
+    assert.equal(
+      await user.evaluate(() => window.__descriptionInjected),
+      undefined,
+    );
+    const detailBody = details.locator(".ant-drawer-body");
+    await detailBody.hover({ position: { x: 80, y: 120 } });
+    await user.mouse.wheel(0, 900);
+    await user.waitForFunction(
+      () =>
+        document.querySelector(".documentDetailsDrawer .ant-drawer-body")
+          .scrollTop > 0,
+    );
+    assert.equal(await user.evaluate(() => scrollY), listScroll);
+    await detailBody.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await details.evaluate((el) =>
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
+    await user.screenshot({
+      path: path.join(out, "document-description-desktop.png"),
+    });
+    await details
+      .locator(".documentDetailsFooter")
+      .getByRole("button", { name: /关\s*闭/, exact: true })
+      .click();
+    await details.waitFor({ state: "hidden" });
+    assert.ok(Math.abs((await user.evaluate(() => scrollY)) - listScroll) < 2);
+    assert.ok(Math.abs((await note.boundingBox()).height - cardHeight) < 1);
+    assert.equal(await summarySearch.inputValue(), "论文阅读笔记");
+    assert.equal(
+      await user
+        .getByRole("switch", { name: "仅看收藏" })
+        .getAttribute("aria-checked"),
+      "true",
+    );
+    assert.equal(
+      await user
+        .locator(".libraryTools .ant-select-selection-item")
+        .textContent(),
+      "RAG",
+    );
+    await user.setViewportSize({ width: 390, height: 844 });
+    await readMore.click();
+    details = user.locator(".documentDetailsDrawer");
+    await details
+      .getByRole("heading", { name: editedNoteTitle, exact: true })
+      .waitFor();
+    await details.evaluate((el) =>
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
+    assert.ok(
+      await details.evaluate((el) =>
+        el.classList.contains("ant-drawer-bottom"),
+      ),
+    );
+    assert.equal(
+      await details.locator(".documentFullDescription").textContent(),
+      fullDescription,
+    );
+    assert.ok(
+      await details
+        .locator(".ant-drawer-body")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    assert.ok(
+      (await details.locator(".ant-drawer-footer").boundingBox()).y +
+        (await details.locator(".ant-drawer-footer").boundingBox()).height <=
+        844,
+    );
+    await user.screenshot({
+      path: path.join(out, "document-description-mobile.png"),
+    });
+    await user.setViewportSize({ width: 1440, height: 1000 });
+    await user.waitForFunction(() =>
+      document
+        .querySelector(".documentDetailsDrawer")
+        .classList.contains("ant-drawer-right"),
+    );
+    await details
+      .getByRole("button", { name: "预览原文", exact: true })
+      .click();
     await user
       .getByRole("heading", { name: "M2 Markdown Preview", exact: true })
       .waitFor();
@@ -273,13 +434,26 @@ const errors = [];
     await user.screenshot({ path: path.join(out, "m2-markdown-preview.png") });
     await user.locator(".ant-drawer-close").click();
     await user.locator(".ant-drawer-content").waitFor({ state: "hidden" });
+    await summarySearch.fill("");
+    await summarySearch.press("Enter");
+    await user.getByRole("switch", { name: "仅看收藏" }).click();
+    await user.locator(".libraryTools .ant-select").hover();
+    await user.locator(".libraryTools .ant-select-clear").click();
     const pdfId = await upload(
       user,
       "实验方法论文（PDF）",
       "sample.pdf",
       pdf(),
+      false,
+      "用于验证连续阅读的简短描述。",
     );
     const paper = await card(user, "实验方法论文（PDF）");
+    assert.equal(
+      await paper
+        .getByRole("button", { name: "查看完整描述", exact: true })
+        .count(),
+      0,
+    );
     await user.screenshot({ path: path.join(out, "m2-private-library.png") });
     await paper.getByRole("button", { name: /预\s*览/ }).click();
     const region = user.getByRole("region", { name: "PDF 连续阅读区" });
@@ -387,7 +561,7 @@ const errors = [];
       .filter({ hasText: /^RAG$/ })
       .click();
     await paper.waitFor({ state: "hidden" });
-    await card(user, "论文阅读笔记 · 已整理");
+    await card(user, editedNoteTitle);
     await user.locator(".libraryTools .ant-select").hover();
     await user.locator(".libraryTools .ant-select-clear").click();
     await card(user, "实验方法论文（PDF）");
@@ -442,11 +616,44 @@ const errors = [];
       "public.md",
       Buffer.from("# Public research note\n\nAuthorized synthetic fixture."),
       true,
+      fullDescription,
     );
     let publicCard = await card(admin, "公共科研资料");
+    await publicCard
+      .getByRole("button", { name: "查看完整描述", exact: true })
+      .click();
+    await admin
+      .locator(".documentDetailsDrawer .documentFullDescription")
+      .waitFor();
+    assert.equal(
+      await admin
+        .locator(".documentDetailsDrawer .documentFullDescription")
+        .textContent(),
+      fullDescription,
+    );
+    await admin
+      .locator(".documentDetailsDrawer")
+      .locator(".documentDetailsFooter")
+      .getByRole("button", { name: /关\s*闭/, exact: true })
+      .click();
+    await admin.locator(".documentDetailsDrawer").waitFor({ state: "hidden" });
     await admin.screenshot({ path: path.join(out, "m2-public-admin.png") });
     await user.getByRole("tab", { name: "公共知识库", exact: true }).click();
-    await card(user, "公共科研资料");
+    const visiblePublic = await card(user, "公共科研资料");
+    await visiblePublic
+      .getByRole("button", { name: "查看完整描述", exact: true })
+      .click();
+    await user
+      .locator(".documentDetailsDrawer .documentFullDescription")
+      .waitFor();
+    assert.equal(
+      await user
+        .locator(".documentDetailsDrawer .documentFullDescription")
+        .textContent(),
+      fullDescription,
+    );
+    await user.keyboard.press("Escape");
+    await user.locator(".documentDetailsDrawer").waitFor({ state: "hidden" });
     await user.screenshot({ path: path.join(out, "m2-public-library.png") });
     await tagSearch.click();
     dropdown = user.locator(
@@ -484,7 +691,7 @@ const errors = [];
       200,
     );
     await user.getByRole("tab", { name: "我的文档" }).click();
-    note = await card(user, "论文阅读笔记 · 已整理");
+    note = await card(user, editedNoteTitle);
     await note.getByRole("button", { name: /删\s*除/ }).click();
     await user
       .getByRole("dialog")
@@ -515,7 +722,7 @@ const errors = [];
     await tagSearch.press("Escape");
     assert.equal(errors.length, 0, errors.join("\n"));
     console.log(
-      "PASS: real Markdown/PDF uploads, favorite, edit, safe Markdown, continuous PDF wheel scrolling/current page/Enter and button jump/virtualization/mobile resize, complete library tag dropdown filtering and clearing, private admin denial, public import/unpublish/republish, delete, no external images or page errors",
+      "PASS: real Markdown/PDF uploads; conditional full-description entry; complete safe multiline details; desktop drawer/mobile bottom panel; preserved filters/favorites/scroll/card size; detail-to-original preview; public/user/admin details; favorite/edit/safe Markdown; continuous PDF scrolling/jumps/virtualization/mobile; tag filtering; ownership; public publishing; delete; no external images or page errors",
     );
   } catch (error) {
     console.error("Browser page errors:", errors);

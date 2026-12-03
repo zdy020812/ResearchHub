@@ -17,6 +17,9 @@ public class AdminController {
   private final AuthService auth;
   private final UserMapper users;
 
+  public record Member(
+      Long id, String email, String nickname, String avatar, String role, String status) {}
+
   public AdminController(AuthService auth, UserMapper users) {
     this.auth = auth;
     this.users = users;
@@ -47,16 +50,12 @@ public class AdminController {
         rows.stream()
             .map(
                 u ->
-                    Map.of(
-                        "id",
+                    new Member(
                         u.id,
-                        "email",
                         u.email,
-                        "nickname",
                         u.nickname,
-                        "role",
+                        u.avatar,
                         u.role == 1 ? "ADMIN" : "USER",
-                        "status",
                         u.status == 1 ? "ENABLED" : "DISABLED"))
             .toList());
   }

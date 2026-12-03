@@ -39,6 +39,8 @@ import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
 import "./style.css";
 import Login from "./auth/Login";
+import UserAvatar from "./profile/UserAvatar";
+import AvatarEditor from "./profile/AvatarEditor";
 const Library = lazy(() => import("./library/Library"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
@@ -156,6 +158,7 @@ function App() {
                     <Tag color="blue">
                       {user.role === "ADMIN" ? "管理员" : "普通用户"}
                     </Tag>
+                    <UserAvatar user={user} />
                     <Text>{displayName(user)}</Text>
                     <Button
                       type="text"
@@ -364,9 +367,7 @@ function Profile({
         </div>
       </div>
       <Card className="profileCard">
-        <div className="avatar">
-          {Array.from(displayName(user))[0]?.toUpperCase()}
-        </div>
+        <AvatarEditor user={user} onChanged={onProfileChanged} />
         <Title level={3}>{displayName(user)}</Title>
         <Tag color={user.role === "ADMIN" ? "gold" : "blue"}>
           {user.role === "ADMIN" ? "管理员" : "普通用户"}
@@ -605,12 +606,15 @@ function AdminUsers() {
               title: "成员",
               dataIndex: "nickname",
               render: (_: string, u: AdminUser) => (
-                <div>
-                  <b>{displayName(u)}</b>
-                  {displayName(u) !== u.email && (
-                    <div className="muted">{u.email}</div>
-                  )}
-                </div>
+                <Space size={12}>
+                  <UserAvatar user={u} size={36} />
+                  <div>
+                    <b>{displayName(u)}</b>
+                    {displayName(u) !== u.email && (
+                      <div className="muted">{u.email}</div>
+                    )}
+                  </div>
+                </Space>
               ),
             },
             {
