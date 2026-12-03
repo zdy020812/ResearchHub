@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-03",
+  "environment": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "cpu_count": 10,
+  "memory_bytes": 25769803776,
+  "mysql": "8.4.13",
+  "redis": "redis_version:8.10.3",
+  "jvm": "JDK17 / Spring Boot3.5.13",
+  "dataset": "1 generated Markdown document; warmup 10 requests per instance; no external model",
+  "without_cache": {
+    "requests": 120,
+    "concurrency": 12,
+    "duration_seconds": 0.193,
+    "qps": 620.97,
+    "p50_ms": 14.88,
+    "p95_ms": 42.12,
+    "p99_ms": 44.44,
+    "errors": 0,
+    "metadata_queries": 120,
+    "permission_queries": 120,
+    "cache_hits": 0
+  },
+  "with_cache": {
+    "requests": 120,
+    "concurrency": 12,
+    "duration_seconds": 0.182,
+    "qps": 658.12,
+    "p50_ms": 14.9,
+    "p95_ms": 34.43,
+    "p99_ms": 36.1,
+    "errors": 0,
+    "metadata_queries": 0,
+    "permission_queries": 120,
+    "cache_hits": 120
+  },
+  "cold_concurrent_rebuild": {
+    "requests": 100,
+    "concurrency": 20,
+    "duration_seconds": 0.239,
+    "qps": 418.65,
+    "p50_ms": 42.54,
+    "p95_ms": 76.32,
+    "p99_ms": 81.63,
+    "errors": 0,
+    "metadata_queries": 1,
+    "permission_queries": 100,
+    "cache_hits": 99
+  }
+}

@@ -1,0 +1,585 @@
+import React, { lazy, Suspense, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useLocation,
+} from "react-router-dom";
+import {
+  Button,
+  Card,
+  ConfigProvider,
+  Form,
+  Input,
+  Layout,
+  Menu,
+  message,
+  Result,
+  Space,
+  Spin,
+  Alert,
+  Table,
+  Tag,
+  Typography,
+  Modal,
+} from "antd";
+import {
+  BookOutlined,
+  DashboardOutlined,
+  LogoutOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
+import { api, type User, type AdminUser } from "./api";
+import zhCN from "antd/locale/zh_CN";
+import "./style.css";
+import Login from "./auth/Login";
+const Library = lazy(() => import("./library/Library"));
+const { Sider, Content, Header } = Layout;
+const { Title, Text, Paragraph } = Typography;
+function App() {
+  const [user, setUser] = useState<User | null>(null),
+    [loading, setLoading] = useState(true);
+  const nav = useNavigate();
+  const location = useLocation();
+  const [connectionError, setConnectionError] = useState(false);
+  const refresh = () => {
+    setLoading(true);
+    setConnectionError(false);
+    api<User>("/me")
+      .then(setUser)
+      .catch((e) => {
+        setUser(null);
+        setConnectionError(e.status !== 401);
+      })
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    refresh();
+    const expired = () => setUser(null);
+    window.addEventListener("auth-expired", expired);
+    return () => window.removeEventListener("auth-expired", expired);
+  }, []);
+  if (loading)
+    return (
+      <div className="center">
+        <Spin size="large" />
+      </div>
+    );
+  if (connectionError)
+    return (
+      <Result
+        status="warning"
+        title="暂时无法连接服务"
+        subTitle="请确认后端、MySQL 和 Redis 已启动后重试。"
+        extra={<Button onClick={refresh}>重新连接</Button>}
+      />
+    );
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          user ? (
+            <Navigate to="/dashboard" />
+          ) : (
+            <Login
+              onLogin={(u) => {
+                setUser(u);
+                nav("/dashboard");
+              }}
+            />
+          )
+        }
+      />
+      <Route
+        path="/*"
+        element={
+          user ? (
+            <Layout className="shell">
+              <Sider width={240} theme="light" className="sider">
+                <div className="brand">
+                  <div className="brandIcon">R</div>
+                  <div>
+                    <b>ResearchHub</b>
+                    <small>科研协作工作台</small>
+                  </div>
+                </div>
+                <Menu
+                  mode="inline"
+                  selectedKeys={[location.pathname]}
+                  items={[
+                    {
+                      key: "/dashboard",
+                      icon: <DashboardOutlined />,
+                      label: <Link to="/dashboard">工作台</Link>,
+                    },
+                    {
+                      key: "/library",
+                      icon: <BookOutlined />,
+                      label: <Link to="/library">资料库</Link>,
+                    },
+                    {
+                      key: "/profile",
+                      icon: <UserOutlined />,
+                      label: <Link to="/profile">个人信息</Link>,
+                    },
+                    ...(user.role === "ADMIN"
+                      ? [
+                          {
+                            key: "/admin/library",
+                            icon: <BookOutlined />,
+                            label: (
+                              <Link to="/admin/library">公共文档管理</Link>
+                            ),
+                          },
+                          {
+                            key: "/admin/users",
+                            icon: <TeamOutlined />,
+                            label: <Link to="/admin/users">用户管理</Link>,
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+                <div className="siderFoot">ResearchHub · 研究始于连接</div>
+              </Sider>
+              <Layout>
+                <Header className="topbar">
+                  <span>单实验室科研平台</span>
+                  <Space>
+                    <Tag color="blue">
+                      {user.role === "ADMIN" ? "管理员" : "普通用户"}
+                    </Tag>
+                    <Text>{user.nickname}</Text>
+                    <Button
+                      type="text"
+                      icon={<LogoutOutlined />}
+                      onClick={async () => {
+                        try {
+                          await api("/auth/logout", { method: "POST" });
+                          setUser(null);
+                          nav("/login");
+                        } catch (e) {
+                          message.error((e as Error).message);
+                        }
+                      }}
+                    >
+                      退出
+                    </Button>
+                  </Space>
+                </Header>
+                <nav className="mobileNav">
+                  <Link to="/dashboard">工作台</Link>
+                  <Link to="/profile">个人信息</Link>
+                  <Link to="/library">资料库</Link>
+                  {user.role === "ADMIN" && (
+                    <Link to="/admin/users">用户管理</Link>
+                  )}
+                </nav>
+                <Content className="content">
+                  <Routes>
+                    <Route
+                      path="dashboard"
+                      element={<Dashboard user={user} />}
+                    />
+                    <Route
+                      path="profile"
+                      element={
+                        <Profile
+                          user={user}
+                          onPasswordChanged={() => {
+                            setUser(null);
+                            nav("/login");
+                          }}
+                        />
+                      }
+                    />
+                    <Route
+                      path="library"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <Library />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="admin/library"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <Library admin />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="admin/users"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <AdminUsers />
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route path="*" element={<Navigate to="/dashboard" />} />
+                  </Routes>
+                </Content>
+              </Layout>
+            </Layout>
+          ) : (
+            <Navigate to="/login" />
+          )
+        }
+      />
+    </Routes>
+  );
+}
+function Dashboard({ user }: { user: User }) {
+  return (
+    <>
+      <div className="pageHead">
+        <div>
+          <div className="eyebrow">RESEARCH WORKSPACE</div>
+          <Title level={2}>你好，{user.nickname}</Title>
+          <Paragraph type="secondary">欢迎来到你的科研工作台。</Paragraph>
+        </div>
+        <Tag color="green">已连接真实服务</Tag>
+      </div>
+      <div className="heroCard">
+        <div>
+          <div className="heroEyebrow">从清晰的起点，开始每一次探索</div>
+          <h2>你的研究，正在这里汇聚。</h2>
+          <p>
+            把论文和笔记收进私人资料库，或浏览实验室公共知识。AI
+            任务与资源预约将在后续开放。
+          </p>
+        </div>
+        <div className="heroShape">✦</div>
+      </div>
+      <div className="sectionTitle">当前可用</div>
+      <div className="cardGrid">
+        <Card>
+          <div className="featureIcon">
+            <BookOutlined />
+          </div>
+          <Title level={4}>资料库</Title>
+          <Paragraph type="secondary">
+            上传 PDF / Markdown，整理标签、收藏与研究笔记。
+          </Paragraph>
+          <Link to="/library">打开资料库 →</Link>
+        </Card>
+        <Card>
+          <div className="featureIcon">
+            <UserOutlined />
+          </div>
+          <Title level={4}>个人信息</Title>
+          <Paragraph type="secondary">查看邮箱、角色与账号资料。</Paragraph>
+          <Link to="/profile">查看资料 →</Link>
+        </Card>
+        {user.role === "ADMIN" && (
+          <Card>
+            <div className="featureIcon">
+              <TeamOutlined />
+            </div>
+            <Title level={4}>用户管理</Title>
+            <Paragraph type="secondary">管理普通用户状态和登录会话。</Paragraph>
+            <Link to="/admin/users">管理用户 →</Link>
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}
+function Profile({
+  user,
+  onPasswordChanged,
+}: {
+  user: User;
+  onPasswordChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm();
+  async function savePassword() {
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      await api("/me/password", {
+        method: "PUT",
+        body: JSON.stringify({
+          newPassword: values.newPassword,
+          ...(user.hasPassword
+            ? { currentPassword: values.currentPassword }
+            : {}),
+        }),
+      });
+      message.success("密码已更新，请重新登录");
+      setOpen(false);
+      onPasswordChanged();
+    } catch (e) {
+      if (e instanceof Error) message.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <div className="pageHead">
+        <div>
+          <div className="eyebrow">ACCOUNT</div>
+          <Title level={2}>个人信息</Title>
+          <Text type="secondary">你的 ResearchHub 账号概览</Text>
+        </div>
+      </div>
+      <Card className="profileCard">
+        <div className="avatar">{user.nickname[0]?.toUpperCase()}</div>
+        <Title level={3}>{user.nickname}</Title>
+        <Tag color={user.role === "ADMIN" ? "gold" : "blue"}>
+          {user.role === "ADMIN" ? "管理员" : "普通用户"}
+        </Tag>
+        <div className="infoRow">
+          <span>邮箱地址</span>
+          <b>{user.email}</b>
+        </div>
+        <div className="infoRow">
+          <span>用户 ID</span>
+          <b>{user.id}</b>
+        </div>
+        <div className="infoRow">
+          <span>账号状态</span>
+          <b>正常</b>
+        </div>
+      </Card>
+      <Card className="securityCard" title="账号安全">
+        <div className="securityRow">
+          <div>
+            <b>登录密码</b>
+            <Paragraph type="secondary" style={{ marginBottom: 0 }}>
+              {user.hasPassword
+                ? "已设置，可使用邮箱和密码登录。"
+                : "尚未设置，当前可使用邮箱验证码登录。"}
+            </Paragraph>
+          </div>
+          <Button
+            onClick={() => {
+              form.resetFields();
+              setOpen(true);
+            }}
+          >
+            {user.hasPassword ? "修改密码" : "设置密码"}
+          </Button>
+        </div>
+      </Card>
+      <Modal
+        open={open}
+        title={user.hasPassword ? "修改登录密码" : "设置登录密码"}
+        okText="保存密码"
+        cancelText="取消"
+        confirmLoading={saving}
+        onCancel={() => setOpen(false)}
+        onOk={savePassword}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          style={{ marginTop: 20 }}
+        >
+          {user.hasPassword && (
+            <Form.Item
+              name="currentPassword"
+              label="当前密码"
+              rules={[{ required: true, message: "请输入当前密码" }]}
+            >
+              <Input.Password autoComplete="current-password" />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            rules={[
+              { required: true, min: 6, message: "密码至少 6 个字符" },
+              {
+                validator: (_, v) =>
+                  !v || new TextEncoder().encode(v).length <= 72
+                    ? Promise.resolve()
+                    : Promise.reject(
+                        new Error("密码 UTF-8 长度不超过 72 字节"),
+                      ),
+              },
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认新密码"
+            dependencies={["newPassword"]}
+            rules={[
+              { required: true, message: "请再次输入新密码" },
+              ({ getFieldValue }) => ({
+                validator: (_, v) =>
+                  !v || getFieldValue("newPassword") === v
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("两次输入的密码不一致")),
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Text type="secondary">
+            保存后将退出所有已登录设备，请使用新密码重新登录。
+          </Text>
+        </Form>
+      </Modal>
+    </>
+  );
+}
+function AdminUsers() {
+  const [error, setError] = useState("");
+  const [rows, setRows] = useState<AdminUser[]>([]),
+    [total, setTotal] = useState(0),
+    [page, setPage] = useState(1),
+    [loading, setLoading] = useState(true);
+  const load = (p: number) => {
+    setLoading(true);
+    setError("");
+    api<{ items: AdminUser[]; total: number }>(
+      "/admin/users?page=" + p + "&size=10",
+    )
+      .then((d) => {
+        setRows(d.items);
+        setTotal(d.total);
+        setPage(p);
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    load(1);
+  }, []);
+  const change = (u: AdminUser) =>
+    Modal.confirm({
+      title: u.status === "ENABLED" ? "禁用该用户？" : "启用该用户？",
+      content:
+        u.status === "ENABLED"
+          ? "禁用后将立即撤销其所有登录会话。"
+          : "该用户可重新通过邮箱验证码登录。",
+      okText: "确认",
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          await api(`/admin/users/${u.id}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ enabled: u.status !== "ENABLED" }),
+          });
+          message.success("操作成功");
+          load(page);
+        } catch (e) {
+          message.error((e as Error).message);
+        }
+      },
+    });
+  return (
+    <>
+      <div className="pageHead">
+        <div>
+          <div className="eyebrow">ADMINISTRATION</div>
+          <Title level={2}>用户管理</Title>
+          <Text type="secondary">查看成员，并管理普通用户的访问权限</Text>
+        </div>
+        <Tag>{total} 位成员</Tag>
+      </div>
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message={error}
+          action={<Button onClick={() => load(page)}>重试</Button>}
+          style={{ marginBottom: 16 }}
+        />
+      )}
+      <Card>
+        <Table
+          locale={{ emptyText: "暂无用户" }}
+          scroll={{ x: 650 }}
+          rowKey="id"
+          loading={loading}
+          dataSource={rows}
+          pagination={{ current: page, total, pageSize: 10, onChange: load }}
+          columns={[
+            {
+              title: "成员",
+              dataIndex: "nickname",
+              render: (n: string, u: AdminUser) => (
+                <div>
+                  <b>{n}</b>
+                  <div className="muted">{u.email}</div>
+                </div>
+              ),
+            },
+            {
+              title: "角色",
+              dataIndex: "role",
+              render: (v: string) => (
+                <Tag color={v === "ADMIN" ? "gold" : "blue"}>
+                  {v === "ADMIN" ? "管理员" : "普通用户"}
+                </Tag>
+              ),
+            },
+            {
+              title: "状态",
+              dataIndex: "status",
+              render: (v: string) => (
+                <Tag color={v === "ENABLED" ? "green" : "default"}>
+                  {v === "ENABLED" ? "正常" : "已禁用"}
+                </Tag>
+              ),
+            },
+            {
+              title: "操作",
+              render: (_: unknown, u: AdminUser) =>
+                u.role === "ADMIN" ? (
+                  <Text type="secondary">—</Text>
+                ) : (
+                  <Button
+                    danger={u.status === "ENABLED"}
+                    onClick={() => change(u)}
+                  >
+                    {u.status === "ENABLED" ? "禁用" : "启用"}
+                  </Button>
+                ),
+            },
+          ]}
+        />
+      </Card>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <ConfigProvider
+      locale={zhCN}
+      theme={{
+        token: {
+          colorPrimary: "#315fa8",
+          borderRadius: 10,
+          fontFamily:
+            'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+        },
+      }}
+    >
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ConfigProvider>
+  </React.StrictMode>,
+);

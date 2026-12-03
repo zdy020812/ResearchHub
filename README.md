@@ -1,1 +1,151 @@
 # ResearchHub — AI 科研协作与资源调度平台
+
+当前交付 **M0 + M1 + M2**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户管理。前后端均连接真实本机服务。M2 已实现私人 PDF/Markdown 资料库、预览、标签/收藏、公共文档管理与缓存。AI、GPU、社区功能尚未实现。
+
+## 技术与目录
+
+- Java 17、Spring Boot 3.5.13、MyBatis-Plus 3.5.9、Flyway 11.7.2（由 Boot 管理）。
+- React 18.3.1、TypeScript 5.8.3、Vite 6.4.6、Ant Design 5.x；精确版本与锁文件在 `frontend/`。
+- MySQL 使用 `127.0.0.1:3306/researchhub`；Redis 使用 `127.0.0.1:6379` **DB 6**，全部 Key 以 `researchhub:` 开头。
+- `frontend/` 前端；`backend/` 后端；`infra/` 邮件捕获与可选容器配置；`scripts/` 启动助手；`tests/` 双实例验收；`docs/` 进度、接口、决策与测试记录。
+
+## 本机启动
+
+本机已经生成被 Git 忽略的 `.env` 并填入用户提供的连接参数。**直接使用该文件即可**，无需重新安装或启动数据库。新检出环境才需要复制 `.env.example` 为 `.env`，填写自己的密码。含本地密码的原需求文档也已加入 `.gitignore`。
+
+本机 `.env` 已配置真实 QQ SMTP，无需启动本地邮件捕获器即可发信。使用下面的后端和前端命令，在独立终端运行；本地捕获器只在本地回归测试时启用：
+
+```bash
+# 可选：本地 SMTP 捕获器，Python 3.9+，无第三方依赖
+python3 infra/smtp_capture.py
+
+# 终端一：后端（脚本自动加载根 .env，并在 macOS 选用已有 JDK 17）
+./scripts/backend.sh run
+
+# 终端二：前端（脚本加载 NVM，并选择 .nvmrc 中的 Node 22.23.2）
+./scripts/frontend.sh ci
+./scripts/frontend.sh run dev
+```
+
+访问 [前端](http://127.0.0.1:5174)、[本地邮件（仅捕获模式）](http://127.0.0.1:8025)、[健康检查](http://127.0.0.1:18080/actuator/health)。前端只使用同源 `/api`，由 Vite 转发到后端 18080。本机 8080 和 5173 已被其他服务使用，因此选择 18080 和 5174；启动时严格检查前端端口，避免悄悄换端口导致 Origin 校验失败。用 Ctrl+C 停止各自终端中的服务。
+
+脚本不会修改系统默认 Java，也不会安装数据库。若不用脚本，手动运行方式是：
+
+```bash
+set -a
+source .env
+set +a
+export JAVA_HOME=$(/usr/libexec/java_home -v 17) # macOS；其他系统设置到已有 JDK 17
+export PATH="$JAVA_HOME/bin:$PATH"
+cd backend
+./mvnw spring-boot:run
+```
+
+Spring Boot 本身不自动读取任意 `.env`；脚本中的 `source` 才是加载步骤。Linux/Windows 也可在 IDE Run Configuration 注入 `.env.example` 所列变量，并使用 JDK 17 启动主类。
+
+### 首次数据库迁移
+
+本机 `researchhub` 库已创建，Flyway V1～V5 已成功执行（含文档资料库）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u root -p -e 'CREATE DATABASE IF NOT EXISTS researchhub DEFAULT CHARACTER SET utf8mb4;'
+redis-cli -h 127.0.0.1 -p 6379 --askpass -n 6 PING
+```
+
+启动时会校验 MySQL schema 为 `researchhub`、Redis DB 为 6、Key 前缀以 `researchhub:` 开头，误配直接失败。迁移脚本创建 `app_user`、`audit_log`；历史迁移禁止修改，后续通过新版本 SQL 演进。所有数据库时间写入 UTC。
+
+### 初始化首个管理员
+
+选择尚未注册为普通用户的邮箱，显式执行：
+
+```bash
+./scripts/backend.sh admin your-admin@example.org
+```
+
+命令打包后启动一次无 Web 模式，创建管理员并退出；对相同管理员邮箱重复运行无副作用。已有普通用户邮箱会被拒绝提升权限。管理员可以用邮箱验证码登录，也可以通过 `ADMIN_INIT_PASSWORD` 环境变量显式设置密码。用户指定的管理员已创建并保留，可直接使用；其他验收测试账号已清理。密码只保存 BCrypt 摘要。详见 [登录扩展说明](docs/AUTH_UPDATE.md)。
+
+### 使用 Mailpit（可选）
+
+如果已安装 Docker，可用 Mailpit 代替 Python 捕获器（二者占用相同端口，选择一个）：
+
+```bash
+docker compose -f infra/compose.yaml config
+docker compose -f infra/compose.yaml up -d
+# http://127.0.0.1:8025 查看邮件；SMTP 127.0.0.1:1025
+```
+
+默认 Compose **仅有 Mailpit**。`infra/compose.full.yaml` 是独立可选的完整容器部署配置，不用于本次本机启动，不暴露容器 MySQL/Redis 端口。需要另外设置 `CONTAINER_MYSQL_ROOT_PASSWORD`、`CONTAINER_MYSQL_PASSWORD`、`CONTAINER_REDIS_PASSWORD`，使用独立容器凭据。完整容器模式没有在本机运行验收，详见测试报告。
+
+## 配置
+
+| 变量 | 默认 / 用途 |
+| --- | --- |
+| `MYSQL_HOST / MYSQL_PORT` | `127.0.0.1 / 3306` |
+| `MYSQL_DATABASE` | 固定 `researchhub`，其他值拒绝启动 |
+| `MYSQL_USERNAME / MYSQL_PASSWORD` | 用户名默认 root；密码从本地环境注入 |
+| `REDIS_HOST / REDIS_PORT / REDIS_PASSWORD` | 现有 Redis 的地址与密码 |
+| `REDIS_DATABASE` | 固定 6，其他值拒绝启动 |
+| `REDIS_PREFIX` | `researchhub:`，测试使用其下独立随机前缀 |
+| `MAIL_HOST / MAIL_PORT` | `127.0.0.1 / 1025`，默认本地捕获器；本机 .env 已覆盖为 QQ SMTP |
+| `MAIL_USERNAME / MAIL_PASSWORD / MAIL_FROM` | 发件邮箱、SMTP 授权码与发件人；仅保存在本地 .env |
+| `MAIL_AUTH / MAIL_SSL / MAIL_STARTTLS` | QQ 465 使用 true / true / false |
+| `SERVER_PORT` | 18080 |
+| `COOKIE_SECURE` | 本机 HTTP 为 false，HTTPS 部署必须 true |
+| `ALLOWED_ORIGINS` | 默认包括本机前端 5174；更改前端地址时同步设置 |
+| `SPRING_PROFILES_ACTIVE` | local |
+
+验证码有效 5 分钟，每邮箱发送间隔 60 秒、每小时最多 10 次，每 IP 每小时最多 20 次；单个验证码最多尝试 5 次，登录另限制每邮箱每 15 分钟 10 次、每 IP 每小时 30 次。错误响应不透露邮箱是否注册或被禁用。选择本地捕获模式时邮件只进入捕获器；真实 SMTP 模式发送到输入邮箱。验证码不返回给前端或输出到业务日志。
+
+会话为 HttpOnly / SameSite=Lax Cookie + Redis Hash。登录页默认勾选“保持登录 7 天”：勾选后可在固定 7 天内关闭/重开浏览器直接使用，到期重新登录；取消勾选则闲置 30 分钟过期，仍受 7 天绝对期限约束。Cookie 与 Redis 使用一致的期限。所有写接口要求白名单 Origin 和 CSRF；管理员权限及用户状态在服务端验证。禁用会增加 `auth_version` 并撤销全部登录，会话身份以 MySQL 为准。当前 IP 限流采用直连地址；部署在受信代理后时，需要另行明确代理信任配置。
+
+## 测试与手动验收
+
+```bash
+./scripts/backend.sh test           # 真实 MySQL/Redis，随机测试 Key 与用户，自动清理
+./scripts/backend.sh package
+./scripts/frontend.sh run typecheck
+./scripts/frontend.sh run build
+./scripts/frontend.sh run test:remember # 真实 Chrome 关闭/重开回归；仅密码登录，不发邮件
+python3 tests/e2e.py                # 打包后运行，需 Python SMTP 捕获器；临时启两个实例并清理
+USE_LOCAL_MAIL=1 ./scripts/frontend.sh run test:e2e # 需后端同样用 USE_LOCAL_MAIL=1 启动；详见登录扩展说明
+```
+
+`tests/e2e.py` 需要 18081、18082 空闲，会调用显式管理员命令，验证真实邮件、双实例共享、权限、禁用撤销、退出及 DB 6/DB 0 隔离。只清理自己创建的邮箱、审计、邮件文件及随机 Redis 前缀。JUnit 中邮件发送用替身获取验证码，SMTP 真实传输另由双实例与浏览器验收覆盖。
+
+手动验收：
+
+1. 登录页输入任意有效测试邮箱，点击获取验证码，在本地邮件页查看后登录；首次验证码登录账号为普通用户；可在个人信息设置密码，再切回密码登录。
+2. 刷新页面仍处于登录态，进入个人信息；直接打开 `/admin/users` 显示无管理权限。
+3. 用命令初始化的管理员邮箱登录，进入用户管理，禁用某个普通用户；该用户再次请求接口或刷新即返回登录页。
+4. 重新启用该用户，旧会话仍失效，需要重新获取验证码；管理员自身没有禁用入口。
+5. 退出登录，再请求 `/api/me` 返回 401；同一个验证码不能重复登录。
+
+密码登录与真实 QQ SMTP 配置见 [登录扩展说明](docs/AUTH_UPDATE.md)。测试脚本拒绝把生成的随机收件人发送到真实 SMTP；本地回归需按该说明切换捕获模式。
+
+浏览器测试使用 Playwright 驱动本机 Google Chrome，临时通过显式命令创建管理员，在 UI 中完成登录与管理操作，结束按生成的邮箱清理。`MYSQL_CLI`、`REDIS_CLI` 可覆盖浏览器测试的本机客户端路径，`BROWSER_CHANNEL` 可选择已安装的浏览器。
+
+详细实际结果见 [测试报告](docs/TEST_REPORT.md)，接口见 [API](docs/API.md)，当前范围与下一步见 [开发进度](docs/PROGRESS.md)。页面截图在 `docs/images/`。
+
+“保持登录”只在本地保存邮箱，密码交由浏览器密码管理器保存；退出、修改密码和禁用账号仍会使相关会话失效。已有旧会话维持原期限，重新登录并保持勾选后启用 7 天模式。
+
+
+## M2 文档资料库
+
+打开 [资料库](http://127.0.0.1:5174/library) 上传自己的 PDF / Markdown；管理员另有 [公共文档管理](http://127.0.0.1:5174/admin/library)。文件保存在根目录 `.data/documents/`（忽略 Git），可通过 `DOCUMENT_STORAGE_ROOT` 指向绝对路径。默认 PDF 最大 20 MB、UTF-8 Markdown 最大 2 MB。
+
+文档详情缓存使用 Redis DB 6、revision、空值缓存、带 owner 的互斥锁和提交后删除/持久重试。权限始终校验 MySQL；管理员也不能读取他人的私人文档。`DOCUMENT_CACHE_ENABLED=false` 可关闭文档元数据缓存，保持鉴权。
+
+新依赖安装后重启前端；PDF.js 资源由 predev/prebuild 自动复制。当前只预览原文件，页面明确标记尚未建立 AI 索引。
+
+```bash
+./scripts/backend.sh package
+./scripts/frontend.sh ci
+./scripts/frontend.sh run typecheck
+./scripts/frontend.sh run build
+./scripts/frontend.sh run test:m2
+python3 tests/m2_cache_experiment.py
+```
+
+详细接口、手动验收、存储/备份、缓存一致性、真实测试与性能边界见 [M2 交付说明](docs/M2.md) 与 [缓存实验原始结果](docs/M2_CACHE_RESULTS.json)。
+
+PDF 现支持滚轮连续阅读、回车/按钮跳转及实时当前页，工具栏保持可见；标签筛选为可搜索下拉框，选项来自当前文档库全部文章的去重标签。刷新资料库并重新打开预览即可使用。

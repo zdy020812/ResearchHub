@@ -1,0 +1,614 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #1c2b40;
+  background: #f5f7fb;
+}
+a {
+  color: #315fa8;
+}
+.center {
+  height: 100vh;
+  display: grid;
+  place-items: center;
+}
+.shell {
+  min-height: 100vh;
+}
+.sider {
+  border-right: 1px solid #e9edf3;
+  position: relative;
+}
+.brand {
+  height: 100px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 25px;
+  font-size: 17px;
+}
+.brand small {
+  display: block;
+  font-size: 11px;
+  color: #8b98a9;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  margin-top: 3px;
+}
+.brandIcon {
+  height: 34px;
+  width: 34px;
+  border-radius: 11px;
+  background: #315fa8;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-family: Georgia;
+  font-size: 22px;
+}
+.sider .ant-menu {
+  border: 0;
+  padding: 8px;
+}
+.siderFoot {
+  position: absolute;
+  bottom: 28px;
+  left: 28px;
+  color: #9ca7b4;
+  font-size: 12px;
+}
+.topbar {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  border-bottom: 1px solid #e9edf3;
+  padding: 0 34px;
+}
+.content {
+  padding: 36px;
+  max-width: 1300px;
+  width: 100%;
+  margin: auto;
+}
+.pageHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.pageHead h2 {
+  margin: 6px 0 4px;
+}
+.eyebrow,
+.miniLabel {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #6683ab;
+  font-weight: 700;
+}
+.heroCard {
+  min-height: 235px;
+  border-radius: 18px;
+  padding: 36px 42px;
+  background: linear-gradient(110deg, #163763, #3968a5);
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.heroCard h2 {
+  color: white;
+  font-size: 28px;
+  margin: 14px 0;
+}
+.heroCard p {
+  color: #d9e6f8;
+  max-width: 540px;
+}
+.heroEyebrow {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #b4ccef;
+}
+.heroShape {
+  font-size: 160px;
+  color: #ffffff22;
+  line-height: 1;
+}
+.sectionTitle {
+  font-weight: 700;
+  font-size: 17px;
+  margin: 30px 0 16px;
+}
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.cardGrid .ant-card {
+  min-height: 190px;
+}
+.featureIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #eaf1fb;
+  color: #315fa8;
+  font-size: 18px;
+  margin-bottom: 14px;
+}
+.profileCard {
+  max-width: 600px;
+  text-align: center;
+  padding: 30px;
+}
+.avatar {
+  height: 70px;
+  width: 70px;
+  border-radius: 50%;
+  background: #dce9fa;
+  color: #315fa8;
+  font-weight: 700;
+  font-size: 30px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+}
+.infoRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 17px 4px;
+  border-top: 1px solid #eef1f5;
+  text-align: left;
+}
+.infoRow:first-of-type {
+  margin-top: 25px;
+}
+.infoRow span,
+.muted {
+  color: #8a97a8;
+}
+.muted {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.loginPage {
+  height: 100vh;
+  min-height: 650px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: white;
+}
+.loginIntro {
+  background: #173966;
+  color: white;
+  padding: 42px 8%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.loginIntro:after {
+  content: "";
+  position: absolute;
+  width: 650px;
+  height: 650px;
+  border: 1px solid #ffffff19;
+  border-radius: 50%;
+  bottom: -360px;
+  right: -180px;
+  box-shadow:
+    0 0 0 110px #ffffff08,
+    0 0 0 230px #ffffff05;
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 18px;
+}
+.wordmark .brandIcon {
+  background: #ffffff1d;
+}
+.introBody {
+  position: relative;
+  z-index: 1;
+  max-width: 520px;
+}
+.introBody h1 {
+  font-size: 52px;
+  line-height: 1.28;
+  letter-spacing: -0.04em;
+  margin: 22px 0;
+}
+.introBody p {
+  color: #c5d5e9;
+  line-height: 1.9;
+  font-size: 15px;
+  max-width: 440px;
+}
+.introDecor {
+  display: inline-flex;
+  gap: 10px;
+  margin-top: 48px;
+  padding: 13px 17px;
+  border: 1px solid #ffffff2b;
+  border-radius: 10px;
+  color: #dce9fa;
+}
+.introFooter {
+  font-size: 12px;
+  color: #a5bad4;
+}
+.loginSide {
+  display: grid;
+  place-items: center;
+  padding: 30px;
+}
+.loginCard {
+  width: min(100%, 430px);
+  box-shadow: none;
+}
+.loginCard h2 {
+  margin: 10px 0 3px;
+}
+.loginCard form {
+  margin-top: 35px;
+}
+.loginCard .ant-btn-primary {
+  margin-top: 9px;
+}
+.formNote {
+  text-align: center;
+  color: #97a2b0;
+  font-size: 12px;
+  margin-top: 26px;
+}
+@media (max-width: 800px) {
+  .loginPage {
+    display: block;
+  }
+  .loginIntro {
+    display: none;
+  }
+  .loginSide {
+    min-height: 100vh;
+  }
+  .sider {
+    display: none;
+  }
+  .content {
+    padding: 22px;
+  }
+  .cardGrid {
+    grid-template-columns: 1fr;
+  }
+  .topbar {
+    padding: 0 18px;
+  }
+}
+
+.mobileNav {
+  display: none;
+}
+@media (max-width: 800px) {
+  .mobileNav {
+    display: flex;
+    gap: 24px;
+    padding: 14px 22px;
+    background: white;
+    border-bottom: 1px solid #e9edf3;
+  }
+  .topbar .ant-typography {
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar > span {
+    font-size: 12px;
+  }
+}
+
+.loginCard form {
+  margin-top: 20px;
+}
+.loginCard .ant-tabs-nav {
+  margin-top: 16px;
+}
+.securityCard {
+  max-width: 600px;
+  margin-top: 20px;
+}
+.securityRow {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.formNote {
+  line-height: 1.7;
+}
+
+.rememberLogin {
+  margin: -4px 0 16px;
+}
+.libraryTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 12px 0 24px;
+}
+.documentGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.documentCard .ant-card-body {
+  padding: 22px;
+}
+.documentCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.documentFormat {
+  width: 42px;
+  height: 48px;
+  background: #edf3fb;
+  color: #416fa7;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+}
+.documentFormat.PDF {
+  background: #fdf0ec;
+  color: #c87354;
+}
+.documentTitle {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.5;
+  color: #20334e;
+  padding: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 50px;
+  word-break: break-word;
+}
+.documentTitle:hover {
+  color: #315fa8;
+}
+.documentByline {
+  font-size: 12px;
+  color: #8b98aa;
+  margin: 8px 0 12px;
+  min-height: 18px;
+}
+.documentDescription {
+  color: #7c899a;
+  font-size: 13px;
+  min-height: 42px !important;
+  margin-bottom: 12px !important;
+}
+.documentTags {
+  min-height: 30px;
+  max-height: 56px;
+  overflow: hidden;
+}
+.documentTags .ant-tag {
+  cursor: pointer;
+}
+.documentMeta {
+  color: #9ba5b3;
+  font-size: 11px;
+  margin: 12px 0;
+}
+.documentActions {
+  display: flex;
+  gap: 0;
+  border-top: 1px solid #edf0f5;
+  padding-top: 10px;
+  margin: 0 -10px;
+}
+.documentActions .ant-btn {
+  padding: 0 9px;
+  font-size: 12px;
+}
+.libraryPagination {
+  justify-content: flex-end;
+  margin-top: 26px;
+}
+.libraryFootnote {
+  font-size: 12px;
+  color: #9aa5b5;
+  margin-top: 26px;
+}
+.pdfPreviewDrawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.previewMetadata {
+  flex-shrink: 0;
+}
+.pdfReader {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.pdfToolbar {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 16px;
+  background: white;
+  z-index: 1;
+}
+.pdfCurrentPage {
+  min-width: 130px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pdfToolbarDivider {
+  height: 20px;
+  border-left: 1px solid #e5eaf0;
+  margin: 0 4px;
+}
+.pdfScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #edf0f4;
+  padding: 16px;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.pdfScroll:focus-visible {
+  outline: 2px solid #91b2db;
+  outline-offset: -2px;
+}
+.pdfPageStack {
+  position: relative;
+}
+.pdfPage {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pdfPagePaper {
+  position: relative;
+  background: white;
+  box-shadow: 0 3px 18px #20334e16;
+}
+.pdfPagePaper canvas {
+  display: block;
+}
+.pdfPageLoading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #8796aa;
+  background: #ffffffdf;
+}
+.pdfPageNumber {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #8191a5;
+}
+.pdfLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 220px;
+  color: #8191a5;
+}
+@media (max-width: 600px) {
+  .pdfPreviewDrawer .ant-drawer-body {
+    padding: 12px;
+  }
+  .pdfToolbar {
+    gap: 6px !important;
+  }
+  .pdfToolbarDivider {
+    display: none;
+  }
+  .pdfCurrentPage {
+    min-width: 112px;
+  }
+  .pdfScroll {
+    padding: 16px;
+  }
+}
+.markdownPreview {
+  font-size: 15px;
+  line-height: 1.9;
+  word-break: break-word;
+  padding: 14px 30px;
+  min-height: 200px;
+}
+.markdownPreview h1,
+.markdownPreview h2 {
+  margin: 22px 0 12px;
+}
+.markdownPreview pre {
+  background: #f5f7fb;
+  padding: 16px;
+  border-radius: 10px;
+  overflow: auto;
+}
+.markdownPreview table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.markdownPreview th,
+.markdownPreview td {
+  border: 1px solid #e4eaf2;
+  padding: 8px 14px;
+}
+.markdownPreview blockquote {
+  border-left: 3px solid #91b2db;
+  padding-left: 16px;
+  color: #71819a;
+}
+.imagePlaceholder {
+  color: #8997ac;
+  font-size: 13px;
+}
+@media (max-width: 1100px) {
+  .documentGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .documentGrid {
+    grid-template-columns: 1fr;
+  }
+  .pageHead {
+    gap: 12px;
+  }
+  .pageHead .ant-btn-lg {
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .markdownPreview {
+    padding: 8px;
+  }
+  .mobileNav {
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .libraryTools > span:last-child {
+    margin-left: auto;
+  }
+}

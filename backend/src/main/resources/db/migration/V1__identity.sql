@@ -1,0 +1,22 @@
+CREATE TABLE app_user (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ email VARCHAR(254) NOT NULL,
+ nickname VARCHAR(80) NOT NULL,
+ avatar VARCHAR(512) NULL,
+ role TINYINT NOT NULL DEFAULT 0,
+ status TINYINT NOT NULL DEFAULT 1,
+ auth_version BIGINT NOT NULL DEFAULT 0,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ UNIQUE KEY uk_user_email (email),
+ KEY idx_user_created (created_at)
+);
+CREATE TABLE audit_log (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ actor_id BIGINT NULL,
+ action VARCHAR(64) NOT NULL,
+ target_user_id BIGINT NULL,
+ request_id VARCHAR(64) NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ KEY idx_audit_actor_time (actor_id, created_at)
+);

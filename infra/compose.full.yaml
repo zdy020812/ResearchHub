@@ -1,0 +1,61 @@
+# 可选、独立部署配置；本次本机开发未启动此文件中的数据库。
+name: researchhub-isolated
+services:
+  mysql:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_DATABASE: researchhub
+      MYSQL_ROOT_PASSWORD: ${CONTAINER_MYSQL_ROOT_PASSWORD:?set independent container password}
+      MYSQL_USER: researchhub
+      MYSQL_PASSWORD: ${CONTAINER_MYSQL_PASSWORD:?set independent container password}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 --silent']
+      interval: 5s
+      retries: 30
+  redis:
+    image: redis:7.4.8-alpine
+    environment:
+      REDIS_PASSWORD: ${CONTAINER_REDIS_PASSWORD:?set independent container password}
+    command: ['sh', '-c', 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    volumes:
+      - redis-data:/data
+  mailpit:
+    image: axllent/mailpit:v1.22.3
+    ports:
+      - '127.0.0.1:18025:8025'
+  backend:
+    build: ../backend
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: researchhub
+      MYSQL_USERNAME: researchhub
+      MYSQL_PASSWORD: ${CONTAINER_MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${CONTAINER_REDIS_PASSWORD}
+      REDIS_DATABASE: 6
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      SERVER_ADDRESS: 0.0.0.0
+      DOCUMENT_STORAGE_ROOT: /app/data/documents
+      ALLOWED_ORIGINS: http://127.0.0.1:15174
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - document-data:/app/data/documents
+  frontend:
+    build: ../frontend
+    ports:
+      - '127.0.0.1:15174:80'
+    depends_on:
+      - backend
+volumes:
+  mysql-data:
+  redis-data:
+  document-data:

@@ -1,0 +1,37 @@
+{
+  "name": "researchhub-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node ../tests/browser.cjs",
+    "test:remember": "node ../tests/browser-remember.cjs",
+    "predev": "node scripts/copy-pdf-assets.mjs",
+    "prebuild": "node scripts/copy-pdf-assets.mjs",
+    "test:m2": "node ../tests/browser-m2.cjs"
+  },
+  "dependencies": {
+    "@ant-design/icons": "5.6.1",
+    "antd": "5.29.3",
+    "pdfjs-dist": "5.4.624",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-markdown": "10.1.0",
+    "react-router-dom": "6.30.6",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "4.7.0",
+    "playwright": "1.56.1",
+    "typescript": "5.8.3",
+    "vite": "6.4.6"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
