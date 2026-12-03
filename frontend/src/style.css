@@ -806,6 +806,23 @@ a {
 .pdfPagePaper canvas {
   display: block;
 }
+.pdfLinkLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdfLinkAnnotation {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.pdfLinkAnnotation:hover,
+.pdfLinkAnnotation:focus-visible {
+  background: #1677ff1a;
+  outline: 2px solid #1677ff80;
+  outline-offset: 1px;
+}
 .pdfPageLoading {
   position: absolute;
   inset: 0;
@@ -850,15 +867,147 @@ a {
   }
 }
 .markdownPreview {
+  min-width: 0;
   font-size: 15px;
   line-height: 1.9;
   word-break: break-word;
   padding: 14px 30px;
   min-height: 200px;
 }
+.markdownReaderLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.markdownReaderLayout.hasToc {
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 20px;
+}
+.markdownReaderLayout.hasToc .markdownPreview {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.markdownToc {
+  position: sticky;
+  top: 16px;
+  min-height: 0;
+  max-height: calc(100dvh - 180px);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #e7edf4;
+  padding: 12px 0 0 16px;
+}
+.markdownTocHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 14px;
+  color: #20334e;
+  font-weight: 600;
+}
+.markdownTocHeader > span:last-child {
+  font-size: 11px;
+  font-weight: 400;
+  color: #8a98ad;
+}
+.markdownTocList {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.markdownTocList ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.markdownTocLink {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0 6px 6px 0;
+  padding: 9px 10px;
+  background: none;
+  color: #74849d;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: left;
+  cursor: pointer;
+}
+.markdownTocLink:hover {
+  color: #315eab;
+  background: #f5f8fc;
+}
+.markdownTocLink:focus-visible {
+  outline: 2px solid #91b2db;
+  outline-offset: -2px;
+}
+.markdownTocLink[aria-current="location"] {
+  color: #315eab;
+  font-weight: 600;
+  background: #edf3fd;
+  border-left-color: #315eab;
+}
+.markdownTocLabel {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.markdownMobileTools {
+  position: sticky;
+  top: -24px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
+  border-bottom: 1px solid #edf0f5;
+  padding: 8px 0;
+  margin-bottom: 12px;
+}
+.markdownMobileTools > span {
+  flex: 1;
+  min-width: 0;
+  color: #7c8ca3;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.markdownMobileTools .ant-btn {
+  flex-shrink: 0;
+}
+.markdownTocDrawer .ant-drawer-body {
+  display: flex;
+  min-height: 0;
+  padding: 12px 20px 20px;
+}
+.markdownTocDrawer .markdownTocList {
+  flex: 1;
+}
+.markdownTocDrawer .markdownTocLink {
+  font-size: 14px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
 .markdownPreview h1,
 .markdownPreview h2 {
   margin: 22px 0 12px;
+}
+.markdownPreview [data-markdown-anchor] {
+  scroll-margin-top: 16px;
+}
+.markdownPreview [tabindex="-1"]:focus,
+.markdownPreview:focus {
+  outline: none;
+}
+.markdownAnchor {
+  display: block;
+  height: 0;
 }
 .markdownPreview pre {
   background: #f5f7fb;

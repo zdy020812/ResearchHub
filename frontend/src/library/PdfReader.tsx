@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, InputNumber, Space, Spin, Typography } from "antd";
 import * as pdfjs from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import {
+  pageLinks,
+  type PdfDestination,
+  type PdfPageLink,
+} from "./pdfPageLinks";
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
 const GAP = 20,
   FOOTER = 26,
@@ -12,14 +17,17 @@ type Layout = Size & { top: number; scale: number; number: number };
 function PageCanvas({
   pdf,
   layout,
+  onNavigate,
 }: {
   pdf: pdfjs.PDFDocumentProxy;
   layout: Layout;
+  onNavigate: (destination?: PdfDestination, action?: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
+    [retry, setRetry] = useState(0),
+    [links, setLinks] = useState<PdfPageLink[]>([]);
   useEffect(() => {
     let active = true,
       render: pdfjs.RenderTask | undefined;
@@ -27,6 +35,7 @@ function PageCanvas({
     if (!target) return;
     setBusy(true);
     setError("");
+    setLinks([]);
     pdf
       .getPage(layout.number)
       .then((page) => {
@@ -40,7 +49,12 @@ function PageCanvas({
           viewport,
           transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
         });
-        return render.promise;
+        return Promise.all([
+          render.promise,
+          pageLinks(page, layout.scale).then((value) => {
+            if (active) setLinks(value);
+          }),
+        ]);
       })
       .then(() => {
         if (active) setBusy(false);
@@ -79,6 +93,37 @@ function PageCanvas({
           style={{ width: layout.width, height: layout.height }}
           aria-label={`PDF 第 ${layout.number} 页预览`}
         />
+        <div className="pdfLinkLayer" aria-label={`第 ${layout.number} 页链接`}>
+          {links.map((link) => (
+            <a
+              key={link.id}
+              className="pdfLinkAnnotation"
+              style={{
+                left: link.left,
+                top: link.top,
+                width: link.width,
+                height: link.height,
+              }}
+              href={link.href ?? "#"}
+              target={link.href ? "_blank" : undefined}
+              rel="noopener noreferrer"
+              aria-label={
+                link.href ? `打开链接：${link.href}` : "跳转到文档中的位置"
+              }
+              title={
+                link.href
+                  ? `在新标签页打开：${link.href}`
+                  : "跳转到文档中的位置"
+              }
+              onClick={(event) => {
+                if (!link.href) {
+                  event.preventDefault();
+                  onNavigate(link.destination, link.action);
+                }
+              }}
+            />
+          ))}
+        </div>
         {busy && (
           <div className="pdfPageLoading">
             <Spin />
@@ -119,7 +164,9 @@ export default function PdfReader({ id }: { id: number }) {
   const scroll = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<pdfjs.PDFDocumentProxy>(),
     [sizes, setSizes] = useState<Size[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [linkError, setLinkError] = useState("");
+  const navigation = useRef(0);
   const [current, setCurrent] = useState(1),
     [target, setTarget] = useState<number | null>(1),
     [viewport, setViewport] = useState({ width: 800, height: 650, top: 0 });
@@ -139,6 +186,8 @@ export default function PdfReader({ id }: { id: number }) {
       wasmUrl: "/pdfjs/wasm/",
     });
     setError("");
+    setLinkError("");
+    navigation.current++;
     setSizes([]);
     setPdf(undefined);
     setCurrent(1);
@@ -171,6 +220,7 @@ export default function PdfReader({ id }: { id: number }) {
       });
     return () => {
       active = false;
+      navigation.current++;
       void task.destroy().catch(() => {});
     };
   }, [id]);
@@ -311,6 +361,82 @@ export default function PdfReader({ id }: { id: number }) {
       layouts[layouts.length - 1].height +
       FOOTER
     : 0;
+  const navigate = useCallback(
+    async (destination?: PdfDestination, action?: string) => {
+      if (!pdf) return;
+      const request = ++navigation.current;
+      setLinkError("");
+      try {
+        const namedPage =
+          action === "FirstPage"
+            ? 0
+            : action === "LastPage"
+              ? pdf.numPages - 1
+              : action === "NextPage"
+                ? Math.min(pdf.numPages - 1, currentRef.current)
+                : action === "PrevPage"
+                  ? Math.max(0, currentRef.current - 2)
+                  : undefined;
+        const explicit =
+          namedPage !== undefined
+            ? [namedPage, { name: "Fit" }]
+            : typeof destination === "string"
+              ? await pdf.getDestination(destination)
+              : destination;
+        if (!Array.isArray(explicit) || !explicit.length)
+          throw new Error("Missing destination");
+        const ref = explicit[0];
+        const index =
+          typeof ref === "number"
+            ? ref
+            : ref &&
+                typeof ref === "object" &&
+                Number.isInteger(ref.num) &&
+                Number.isInteger(ref.gen)
+              ? await pdf.getPageIndex(ref as { num: number; gen: number })
+              : -1;
+        if (!Number.isInteger(index) || index < 0 || index >= pdf.numPages)
+          throw new Error("Invalid page");
+        const page = await pdf.getPage(index + 1);
+        if (request !== navigation.current || !scroll.current) return;
+        const layout = layoutsRef.current[index];
+        if (!layout) return;
+        const viewport = page.getViewport({ scale: layout.scale });
+        const type = explicit[1]?.name;
+        let x = page.view[0],
+          y = page.view[3];
+        if (type === "XYZ") {
+          x = explicit[2] ?? x;
+          y = explicit[3] ?? y;
+        } else if (type === "FitH" || type === "FitBH") y = explicit[2] ?? y;
+        else if (type === "FitV" || type === "FitBV") x = explicit[2] ?? x;
+        else if (type === "FitR") {
+          x = explicit[2] ?? x;
+          y = explicit[5] ?? y;
+        }
+        let offset = 0;
+        if (type !== "Fit" && type !== "FitB") {
+          const point = viewport.convertToViewportPoint(x, y);
+          offset = Math.min(layout.height, Math.max(0, point[1]));
+        }
+        if (!Number.isFinite(offset)) throw new Error("Invalid position");
+        // 跳转直接使用虚拟页面的完整布局，目标页尚未挂载也能定位；保持当前适宽比例。
+        editing.current = false;
+        draft.current = String(index + 1);
+        setTarget(index + 1);
+        scroll.current.scrollTo({
+          top: layout.top + offset + PADDING,
+          behavior: "instant",
+        });
+        measureVisible();
+        scroll.current.focus({ preventScroll: true });
+      } catch {
+        if (request === navigation.current)
+          setLinkError("无法找到此 PDF 链接指向的位置");
+      }
+    },
+    [pdf, measureVisible],
+  );
   return (
     <div className="pdfReader">
       <Space className="pdfToolbar" wrap>
@@ -368,6 +494,15 @@ export default function PdfReader({ id }: { id: number }) {
           跳转
         </Button>
       </Space>
+      {linkError && (
+        <Alert
+          type="warning"
+          showIcon
+          message={linkError}
+          closable
+          onClose={() => setLinkError("")}
+        />
+      )}
       <div
         className="pdfScroll"
         ref={scroll}
@@ -385,7 +520,14 @@ export default function PdfReader({ id }: { id: number }) {
         ) : (
           <div className="pdfPageStack" style={{ height: totalHeight }}>
             {layouts.slice(first, last + 1).map((layout) => (
-              <PageCanvas key={layout.number} pdf={pdf} layout={layout} />
+              <PageCanvas
+                key={layout.number}
+                pdf={pdf}
+                layout={layout}
+                onNavigate={(destination, action) => {
+                  void navigate(destination, action);
+                }}
+              />
             ))}
           </div>
         )}

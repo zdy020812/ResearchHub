@@ -16,6 +16,7 @@ const suffix = crypto.randomUUID().slice(0, 8),
   adminEmail = `m2-admin-${suffix}@example.org`,
   userEmail = `m2-user-${suffix}@example.org`,
   password = "m2-temporary-secret";
+const externalLink = `https://example.org/researchhub-preview-link-${suffix}`;
 fs.mkdirSync(path.join(root, ".run"), { recursive: true });
 const mysql = process.env.MYSQL_CLI || "/usr/local/mysql/bin/mysql",
   redis = process.env.REDIS_CLI || "/opt/homebrew/bin/redis-cli";
@@ -102,7 +103,7 @@ function cleanup() {
 function pdf() {
   const count = 12,
     objects = [
-      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(page-five) [12 0 R /XYZ null 500 null]] >> >> >>",
       `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${count} >>`,
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ];
@@ -115,12 +116,25 @@ function pdf() {
       : small
         ? "0 0 420 595"
         : "0 0 595 842";
-    const stream = `BT /F1 18 Tf 35 ${landscape || small ? 530 : 760} Td (ResearchHub continuous preview - page ${i + 1}) Tj ET`;
+    const linkText =
+      i === 0
+        ? "BT /F1 16 Tf 35 700 Td (Open external reference) Tj 0 -60 Td (Go to page 12) Tj 0 -60 Td (Named destination: page 5) Tj ET"
+        : i === 5
+          ? "BT /F1 16 Tf 35 700 Td (Rotated external reference) Tj ET"
+          : "";
+    const stream = `BT /F1 18 Tf 35 ${landscape || small ? 530 : 760} Td (ResearchHub continuous preview - page ${i + 1}) Tj ET\n${linkText}`;
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [${box}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [${box}] ${i === 5 ? "/Rotate 90" : ""} ${i === 0 ? "/Annots [28 0 R 29 0 R 30 0 R 31 0 R]" : i === 5 ? "/Annots [32 0 R]" : ""} /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId + 1} 0 R >>`,
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     );
   }
+  objects.push(
+    `<< /Type /Annot /Subtype /Link /Rect [35 690 330 720] /Border [0 0 0] /A << /S /URI /URI (${externalLink}) >> >>`,
+    "<< /Type /Annot /Subtype /Link /Rect [35 630 330 660] /Border [0 0 0] /Dest [26 0 R /XYZ null 760 null] >>",
+    "<< /Type /Annot /Subtype /Link /Rect [35 570 330 600] /Border [0 0 0] /Dest (page-five) >>",
+    "<< /Type /Annot /Subtype /Link /Rect [35 510 330 540] /A << /S /URI /URI (javascript:alert\\(1\\)) >> >>",
+    `<< /Type /Annot /Subtype /Link /Rect [35 690 330 720] /QuadPoints [35 720 330 720 35 690 330 690] /Border [0 0 0] /A << /S /URI /URI (${externalLink}) >> >>`,
+  );
   let output = "%PDF-1.4\n";
   const offsets = [];
   objects.forEach((v, i) => {
@@ -134,8 +148,25 @@ function pdf() {
     `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return Buffer.from(output);
 }
+const longHeading =
+  "补充章节 1：" + "长章节标题的完整内容与阅读定位。".repeat(8);
 const markdown = Buffer.from(
-  "# M2 Markdown Preview\n\nSynthetic research note.\n\n| Model | Score |\n| --- | --- |\n| Baseline | 0.8 |\n\n<script>window.__m2Injected = true</script>\n\n![external](https://example.org/m2-external-image.png)\n",
+  "# M2 Markdown Preview\n\nSynthetic research note.\n\n| Model | Score |\n| --- | --- |\n| Baseline | 0.8 |\n\n<script>window.__m2Injected = true</script>\n\n![external](https://example.org/m2-external-image.png)\n\n" +
+    `[显式目录](#feilun-data-interview) · [旧式目录](#legacy-anchor) · [中文目录](#中文-加粗-标题) · [重复标题目录](#重复标题-1) · [不存在的目录](#missing-target) · [外部参考](${externalLink}) · [相对文件](./other.md) · [危险链接](javascript:alert%281%29)\n\n脚注测试[^note]\n\n` +
+    "阅读内容，用于验证面板内的长文档定位。\n\n".repeat(18) +
+    '<a id="feilun-data-interview"></a>\n\n## 显式锚点对应正文\n\n' +
+    "显式锚点的正文。\n\n".repeat(18) +
+    "<a name='legacy-anchor'></a>\n\n## 旧式锚点对应正文\n\n" +
+    "旧式锚点的正文。\n\n".repeat(18) +
+    "## 中文 **加粗** 标题\n\n中文标题内容。\n\n## 重复标题\n\n第一处。\n\n" +
+    "重复标题之间的内容。\n\n".repeat(18) +
+    '## 重复标题\n\n第二处。\n\n[^note]: 脚注的完整说明。\n\n<a id="unsafe-anchor" onclick="window.__m2Injected=true"></a>\n\n' +
+    "### 三级章节\n\n正文。\n\n#### 四级章节\n\n正文。\n\n##### 五级章节\n\n正文。\n\n###### 六级章节\n\n正文。\n\n```md\n# 代码里的标题不进目录\n```\n\n" +
+    Array.from(
+      { length: 30 },
+      (_, index) =>
+        `## ${index === 0 ? longHeading : `补充章节 ${index + 1}`}\n\n用于验证长目录独立滚动与当前章节自动定位。\n\n`,
+    ).join(""),
 );
 const editedNoteTitle =
   "论文阅读笔记 · 已整理 —— 从资料整理到实验复现：面向实验室科研协作的知识组织、证据追溯与研究方法评估";
@@ -199,7 +230,29 @@ const errors = [];
       });
     }
     const base = "http://127.0.0.1:5174";
-    const out = path.join(root, "docs/images");
+    const out =
+      process.env.BROWSER_OUTPUT_DIR || path.join(root, "docs/images");
+    fs.mkdirSync(out, { recursive: true });
+    await user
+      .context()
+      .route("https://example.org/researchhub-preview-link-*", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: "<title>External reference test</title><p>Controlled external destination</p>",
+        }),
+      );
+    async function checkExternal(link) {
+      const source = user.url();
+      const [popup] = await Promise.all([
+        user.waitForEvent("popup"),
+        link.click(),
+      ]);
+      await popup.waitForURL(externalLink);
+      await popup.getByText("Controlled external destination").waitFor();
+      assert.equal(await popup.evaluate(() => window.opener), null);
+      assert.equal(user.url(), source);
+      await popup.close();
+    }
     async function login(page, email) {
       await page.goto(base + "/login");
       await page.getByPlaceholder("name@lab.edu").fill(email);
@@ -409,11 +462,10 @@ const errors = [];
         .locator(".ant-drawer-body")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
-    assert.ok(
-      (await details.locator(".ant-drawer-footer").boundingBox()).y +
-        (await details.locator(".ant-drawer-footer").boundingBox()).height <=
-        844,
-    );
+    await user.waitForFunction(() => {
+      const footer = document.querySelector(".documentDetailsDrawer .ant-drawer-footer")?.getBoundingClientRect();
+      return footer && footer.top >= 0 && footer.bottom <= window.innerHeight + 1;
+    });
     await user.screenshot({
       path: path.join(out, "document-description-mobile.png"),
     });
@@ -431,9 +483,520 @@ const errors = [];
       .waitFor();
     assert.equal(await user.evaluate(() => window.__m2Injected), undefined);
     assert.equal(external.length, 0);
+    const originalUrl = user.url();
+    const originalTabCount = user.context().pages().length;
+    let navigations = 0;
+    user.on("framenavigated", (frame) => {
+      if (frame === user.mainFrame()) navigations++;
+    });
+    const outline = user.locator(".markdownToc");
+    await outline.getByRole("navigation", { name: "文档目录" }).waitFor();
+    assert.equal(await outline.getByRole("button").count(), 40);
+    assert.equal(
+      await outline
+        .getByRole("button", { name: longHeading, exact: true })
+        .getAttribute("title"),
+      longHeading,
+    );
+    assert.equal(
+      await outline
+        .getByRole("button", { name: "代码里的标题不进目录", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await outline
+        .getByRole("button", { name: "Footnotes", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await outline
+        .getByRole("button", { name: "三级章节", exact: true })
+        .getAttribute("data-level"),
+      "3",
+    );
+    assert.equal(
+      await outline
+        .getByRole("button", { name: "六级章节", exact: true })
+        .getAttribute("data-level"),
+      "6",
+    );
+    async function waitForMarkdownPosition(target) {
+      await user.waitForFunction((selector) => {
+        const destination = document.querySelector(selector);
+        const body = document.querySelector(
+          ".markdownPreviewDrawer .ant-drawer-body",
+        );
+        const inset =
+          (document
+            .querySelector(".markdownMobileTools")
+            ?.getBoundingClientRect().height || 0) + 16;
+        if (!destination || !body) return false;
+        const offset =
+          destination.getBoundingClientRect().top -
+          body.getBoundingClientRect().top;
+        const wanted = Math.max(
+          0,
+          Math.min(
+            body.scrollHeight - body.clientHeight,
+            body.scrollTop + offset - inset,
+          ),
+        );
+        return (
+          Math.abs(body.scrollTop - wanted) < 3 &&
+          offset >= 0 &&
+          offset < body.clientHeight
+        );
+      }, target);
+    }
+    await outline
+      .getByRole("button", { name: "旧式锚点对应正文", exact: true })
+      .focus();
+    await user.keyboard.press("Enter");
+    await waitForMarkdownPosition(
+      'h2[data-markdown-anchor="旧式锚点对应正文"]',
+    );
+    await user.waitForFunction(
+      () =>
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent === "旧式锚点对应正文",
+    );
+    // 正文独立滚动时，目录高亮必须自行跟随。
+    await user
+      .locator('h2[data-markdown-anchor="中文-加粗-标题"]')
+      .evaluate((element) => {
+        const body = element.closest(".ant-drawer-body");
+        body.scrollTo({
+          top:
+            body.scrollTop +
+            element.getBoundingClientRect().top -
+            body.getBoundingClientRect().top -
+            16,
+          behavior: "instant",
+        });
+      });
+    await user.waitForFunction(
+      () =>
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent === "中文 加粗 标题",
+    );
+    const readerBody = user.locator(".markdownPreviewDrawer .ant-drawer-body");
+    const readerBeforeTocScroll = await readerBody.evaluate(
+      (element) => element.scrollTop,
+    );
+    await outline.getByRole("navigation").hover();
+    await user.mouse.wheel(0, 800);
+    await user.waitForFunction(
+      () => document.querySelector(".markdownTocList").scrollTop > 50,
+    );
+    assert.ok(
+      Math.abs(
+        (await readerBody.evaluate((element) => element.scrollTop)) -
+          readerBeforeTocScroll,
+      ) < 2,
+    );
+    await user
+      .locator('h2[data-markdown-anchor="补充章节-30"]')
+      .evaluate((element) => {
+        const body = element.closest(".ant-drawer-body");
+        body.scrollTo({ top: body.scrollHeight, behavior: "instant" });
+      });
+    await user.waitForFunction(() => {
+      const selected = document.querySelector(
+        '.markdownToc [aria-current="location"]',
+      );
+      const list = document.querySelector(".markdownTocList");
+      if (!selected || !list || selected.textContent !== "补充章节 30")
+        return false;
+      const item = selected.getBoundingClientRect(),
+        parent = list.getBoundingClientRect();
+      return item.top >= parent.top - 1 && item.bottom <= parent.bottom + 1;
+    });
+    await outline
+      .getByRole("button", { name: "补充章节 30", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-30"]');
+    await user.waitForFunction(
+      () =>
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent === "补充章节 30",
+    );
+    await outline
+      .getByRole("button", { name: "M2 Markdown Preview", exact: true })
+      .click();
+    await waitForMarkdownPosition(
+      'h1[data-markdown-anchor="m2-markdown-preview"]',
+    );
+    await user.screenshot({ path: path.join(out, "markdown-toc-desktop.png") });
+    async function startNavigationTrace() {
+      await user.evaluate(() => {
+        const body = document.querySelector(
+          ".markdownPreviewDrawer .ant-drawer-body",
+        );
+        const list = document.querySelector(".markdownTocList");
+        const trace = (window.__readerNavigationTrace = {
+          selections: [],
+          positions: [],
+          start: body.scrollTop,
+        });
+        const record = () => {
+          const label = list.querySelector(
+            '[aria-current="location"]',
+          )?.textContent;
+          if (label && trace.selections.at(-1) !== label)
+            trace.selections.push(label);
+        };
+        const observer = new MutationObserver(record);
+        observer.observe(list, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["aria-current"],
+        });
+        const scroll = () => trace.positions.push(body.scrollTop);
+        body.addEventListener("scroll", scroll);
+        window.__stopReaderTrace = () => {
+          observer.disconnect();
+          body.removeEventListener("scroll", scroll);
+          return trace;
+        };
+      });
+    }
+    async function finishNavigationTrace() {
+      // 多等几个绘制帧，覆盖到达后的原生 scroll 事件与目录高亮更新。
+      await user.evaluate(
+        () =>
+          new Promise((resolve) => {
+            let frames = 8;
+            function next() {
+              if (--frames <= 0) resolve();
+              else requestAnimationFrame(next);
+            }
+            requestAnimationFrame(next);
+          }),
+      );
+      return user.evaluate(() => window.__stopReaderTrace());
+    }
+    await outline
+      .getByRole("button", { name: "补充章节 7", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-7"]');
+    await startNavigationTrace();
+    await outline
+      .getByRole("button", { name: "补充章节 16", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-16"]');
+    const distantTrace = await finishNavigationTrace();
+    assert.deepEqual(distantTrace.selections, ["补充章节 16"]);
+    const distantEnd = await readerBody.evaluate(
+      (element) => element.scrollTop,
+    );
+    assert.equal(
+      distantTrace.positions.some(
+        (position) =>
+          position > distantTrace.start + 2 && position < distantEnd - 2,
+      ),
+      false,
+    );
+    await user.locator(".markdownPreview").hover();
+    await user.mouse.wheel(0, 220);
+    await user.waitForFunction(
+      () =>
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent !== "补充章节 16",
+    );
+    await outline
+      .getByRole("button", { name: "中文 加粗 标题", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
+    await startNavigationTrace();
+    await outline
+      .getByRole("button", { name: "重复标题", exact: true })
+      .first()
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="重复标题"]');
+    const nearbyTrace = await finishNavigationTrace();
+    assert.deepEqual(nearbyTrace.selections, ["重复标题"]);
+    const nearbyEnd = await readerBody.evaluate((element) => element.scrollTop);
+    assert.ok(
+      nearbyTrace.positions.some(
+        (position) =>
+          position > nearbyTrace.start + 1 && position < nearbyEnd - 1,
+      ),
+    );
+    await startNavigationTrace();
+    await user.evaluate(() => {
+      const buttons = Array.from(
+        document.querySelectorAll(".markdownToc button"),
+      );
+      buttons.find((button) => button.textContent === "中文 加粗 标题").click();
+      requestAnimationFrame(() =>
+        buttons.find((button) => button.textContent === "补充章节 25").click(),
+      );
+    });
+    await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-25"]');
+    const rapidTrace = await finishNavigationTrace();
+    assert.ok(
+      rapidTrace.selections.every((label) =>
+        ["中文 加粗 标题", "补充章节 25"].includes(label),
+      ),
+    );
+    assert.equal(rapidTrace.selections.at(-1), "补充章节 25");
+    // 正文滚轮打断短距离动画后，不得继续吸回原目标，且恢复实际章节高亮。
+    await outline
+      .getByRole("button", { name: "中文 加粗 标题", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
+    await user.locator(".markdownPreview").hover();
+    await startNavigationTrace();
+    await outline
+      .getByRole("button", { name: "重复标题", exact: true })
+      .first()
+      .evaluate((button) => button.click());
+    await user.mouse.wheel(0, -600);
+    // 检查输入接管后的实际可见章节，不把滚轮增量写死为特定像素。
+    await user.waitForFunction(() =>
+      ["旧式锚点对应正文", "中文 加粗 标题"].includes(
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent,
+      ),
+    );
+    const wheelTrace = await finishNavigationTrace();
+    assert.notEqual(wheelTrace.selections.at(-1), "重复标题");
+    await outline
+      .getByRole("button", { name: "中文 加粗 标题", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
+    await startNavigationTrace();
+    await outline
+      .getByRole("button", { name: "重复标题", exact: true })
+      .first()
+      .evaluate((button) => button.click());
+    await user.keyboard.press("PageUp");
+    await user.waitForFunction(() =>
+      ["旧式锚点对应正文", "中文 加粗 标题"].includes(
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent,
+      ),
+    );
+    const keyboardTrace = await finishNavigationTrace();
+    assert.notEqual(keyboardTrace.selections.at(-1), "重复标题");
+    await user.emulateMedia({ reducedMotion: "reduce" });
+    await outline
+      .getByRole("button", { name: "中文 加粗 标题", exact: true })
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
+    await startNavigationTrace();
+    await outline
+      .getByRole("button", { name: "重复标题", exact: true })
+      .first()
+      .click();
+    await waitForMarkdownPosition('h2[data-markdown-anchor="重复标题"]');
+    const reducedTrace = await finishNavigationTrace();
+    assert.deepEqual(reducedTrace.selections, ["重复标题"]);
+    const reducedEnd = await readerBody.evaluate(
+      (element) => element.scrollTop,
+    );
+    assert.equal(
+      reducedTrace.positions.some(
+        (position) =>
+          position > reducedTrace.start + 1 && position < reducedEnd - 1,
+      ),
+      false,
+    );
+    await user.emulateMedia({ reducedMotion: "no-preference" });
+    async function checkMarkdownJump(label, target) {
+      await user
+        .locator(".markdownPreview")
+        .getByRole("link", { name: label, exact: true })
+        .click();
+      await waitForMarkdownPosition(target);
+      assert.equal(user.url(), originalUrl);
+      assert.equal(navigations, 0);
+      assert.equal(user.context().pages().length, originalTabCount);
+    }
+    await checkMarkdownJump(
+      "显式目录",
+      '[data-markdown-anchor="feilun-data-interview"]',
+    );
+    await user.screenshot({ path: path.join(out, "markdown-anchor-jump.png") });
+    await checkMarkdownJump(
+      "旧式目录",
+      '[data-markdown-anchor="legacy-anchor"]',
+    );
+    await checkMarkdownJump(
+      "中文目录",
+      '[data-markdown-anchor="中文-加粗-标题"]',
+    );
+    await checkMarkdownJump(
+      "重复标题目录",
+      '[data-markdown-anchor="重复标题-1"]',
+    );
+    await user
+      .locator('.markdownPreview a[href="#user-content-fn-note"]')
+      .click();
+    await user.locator("#user-content-fn-note").waitFor();
+    assert.equal(user.url(), originalUrl);
+    await user.locator(".markdownPreview a[data-footnote-backref]").click();
+    assert.equal(user.url(), originalUrl);
+    await user
+      .locator(".markdownPreview")
+      .getByRole("link", { name: "不存在的目录", exact: true })
+      .click();
+    await user.getByText("未找到链接指向的文档位置", { exact: true }).waitFor();
+    await user
+      .locator(".markdownPreview")
+      .getByRole("link", { name: "相对文件", exact: true })
+      .click();
+    await user
+      .getByText("此链接无法在当前文档中打开", { exact: true })
+      .waitFor();
+    await user
+      .locator(".markdownPreview")
+      .getByRole("link", { name: "危险链接", exact: true })
+      .click();
+    assert.equal(await user.evaluate(() => window.__m2Injected), undefined);
+    assert.equal(
+      await user.locator('[data-markdown-anchor="unsafe-anchor"]').count(),
+      0,
+    );
+    await checkExternal(
+      user
+        .locator(".markdownPreview")
+        .getByRole("link", { name: "外部参考", exact: true }),
+    );
+    assert.equal(navigations, 0);
+    await user.setViewportSize({ width: 390, height: 844 });
+    await checkMarkdownJump(
+      "显式目录",
+      '[data-markdown-anchor="feilun-data-interview"]',
+    );
+    await user
+      .locator(".ant-message-notice")
+      .last()
+      .waitFor({ state: "hidden" });
+    await user.screenshot({
+      path: path.join(out, "markdown-anchor-mobile.png"),
+    });
+    assert.equal(await outline.count(), 0);
+    await user
+      .getByRole("button", { name: "打开文档目录", exact: true })
+      .click();
+    const mobileOutline = user.locator(".markdownTocDrawer");
+    await mobileOutline.getByRole("navigation", { name: "文档目录" }).waitFor();
+    await user.waitForFunction(() => {
+      const panel = document
+        .querySelector(".markdownTocDrawer")
+        ?.getBoundingClientRect();
+      return (
+        panel &&
+        Math.abs(panel.bottom - window.innerHeight) < 2 &&
+        panel.height > 200
+      );
+    });
+    assert.equal(
+      await user.locator(".markdownPreviewDrawer").evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.left >= -1 && bounds.right <= window.innerWidth + 1;
+      }),
+      true,
+    );
+    assert.equal(
+      await mobileOutline.getByRole("navigation").getByRole("button").count(),
+      40,
+    );
+    await user.screenshot({ path: path.join(out, "markdown-toc-mobile.png") });
+    await mobileOutline
+      .getByRole("button", { name: "中文 加粗 标题", exact: true })
+      .click();
+    await mobileOutline.waitFor({ state: "hidden" });
+    await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
+    assert.equal(
+      await user
+        .locator('h2[data-markdown-anchor="中文-加粗-标题"]')
+        .evaluate(
+          (element) =>
+            element.getBoundingClientRect().top >=
+            document
+              .querySelector(".markdownMobileTools")
+              .getBoundingClientRect().bottom,
+        ),
+      true,
+    );
+    assert.equal(user.url(), originalUrl);
+    await user
+      .getByRole("button", { name: "打开文档目录", exact: true })
+      .click();
+    await mobileOutline.waitFor();
+    await user.keyboard.press("Escape");
+    await mobileOutline.waitFor({ state: "hidden" });
+    await user.locator(".markdownPreview").waitFor();
+    assert.ok(await user.locator(".markdownMobileTools").isVisible());
+    await user.screenshot({
+      path: path.join(out, "markdown-toc-mobile-reading.png"),
+    });
+    await user.setViewportSize({ width: 1440, height: 1000 });
+    await outline.waitFor();
+    assert.equal(await outline.getByRole("button").count(), 40);
     await user.screenshot({ path: path.join(out, "m2-markdown-preview.png") });
     await user.locator(".ant-drawer-close").click();
     await user.locator(".ant-drawer-content").waitFor({ state: "hidden" });
+    // 只替换本次临时文档的响应，验证无标题/加载失败不会保留上一份目录；不改磁盘文件。
+    const contentPattern = `**/api/documents/${mdId}/content`;
+    let fixtureText = "这是一篇没有章节标题的纯文本笔记。";
+    const contentFixture = (route) =>
+      route.fulfill({
+        status: fixtureText === null ? 500 : 200,
+        contentType: "text/markdown; charset=utf-8",
+        body: fixtureText ?? "unavailable",
+      });
+    await user.route(contentPattern, contentFixture);
+    await note.getByRole("button", { name: /预\s*览/ }).click();
+    await user
+      .locator(".markdownPreview")
+      .getByText(fixtureText, { exact: true })
+      .waitFor();
+    assert.equal(await user.locator(".markdownToc").count(), 0);
+    assert.equal(await user.locator(".markdownReaderLayout.hasToc").count(), 0);
+    await user.locator(".markdownPreviewDrawer .ant-drawer-close").click();
+    await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
+    fixtureText =
+      "### 从三级标题开始\n\n短文档内容。\n\n##### 五级标题\n\n短文档结尾。";
+    await note.getByRole("button", { name: /预\s*览/ }).click();
+    await user.locator(".markdownPreview h3").waitFor();
+    await outline
+      .getByRole("button", { name: "从三级标题开始", exact: true })
+      .waitFor();
+    await user.waitForFunction(
+      () =>
+        document.querySelector('.markdownToc [aria-current="location"]')
+          ?.textContent === "从三级标题开始",
+    );
+    assert.equal(await outline.getByRole("button").count(), 2);
+    const padding = await outline
+      .getByRole("button", { name: "从三级标题开始", exact: true })
+      .evaluate((element) => getComputedStyle(element).paddingLeft);
+    assert.equal(padding, "12px");
+    await outline
+      .getByRole("button", { name: "五级标题", exact: true })
+      .click();
+    assert.equal(
+      await outline
+        .getByRole("button", { name: "五级标题", exact: true })
+        .getAttribute("aria-current"),
+      "location",
+    );
+    await user.locator(".markdownPreviewDrawer .ant-drawer-close").click();
+    await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
+    fixtureText = null;
+    await note.getByRole("button", { name: /预\s*览/ }).click();
+    await user
+      .getByText("正文加载失败，请关闭后重试", { exact: true })
+      .waitFor();
+    assert.equal(await user.locator(".markdownToc").count(), 0);
+    await user.locator(".markdownPreviewDrawer .ant-drawer-close").click();
+    await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
+    await user.unroute(contentPattern, contentFixture);
     await summarySearch.fill("");
     await summarySearch.press("Enter");
     await user.getByRole("switch", { name: "仅看收藏" }).click();
@@ -462,6 +1025,63 @@ const errors = [];
       .locator('.pdfPage[data-page-number="1"] .pdfPageLoading')
       .waitFor({ state: "hidden" });
     assert.ok((await user.locator(".pdfPage").count()) < 12);
+    const links = user.locator(
+      '.pdfPage[data-page-number="1"] .pdfLinkAnnotation',
+    );
+    assert.equal(await links.count(), 3); // javascript URL 不生成可点击区域。
+    await checkExternal(links.first());
+    await links.nth(1).click();
+    await user.getByText("当前第 12 / 12 页", { exact: true }).waitFor();
+    assert.equal(user.url(), originalUrl);
+    const jumpInput = user.getByRole("spinbutton", { name: "PDF 页码" });
+    await jumpInput.fill("1");
+    await jumpInput.press("Enter");
+    await links.nth(2).click();
+    await user.getByText("当前第 5 / 12 页", { exact: true }).waitFor();
+    await jumpInput.fill("6");
+    await jumpInput.press("Enter");
+    const rotatedLink = user.locator(
+      '.pdfPage[data-page-number="6"] .pdfLinkAnnotation',
+    );
+    await rotatedLink.waitFor();
+    await user
+      .locator('.pdfPage[data-page-number="6"] .pdfPageLoading')
+      .waitFor({ state: "hidden" });
+    const box = await rotatedLink.boundingBox();
+    assert.ok(box.height > box.width); // 90° 旋转后的标注坐标也随页面旋转。
+    await checkExternal(rotatedLink);
+    await user
+      .locator(".ant-message-notice")
+      .last()
+      .waitFor({ state: "hidden" });
+    await user.screenshot({ path: path.join(out, "pdf-link-annotation.png") });
+    await user.setViewportSize({ width: 390, height: 844 });
+    await rotatedLink.waitFor();
+    await checkExternal(rotatedLink);
+    await jumpInput.fill("1");
+    await jumpInput.press("Enter");
+    await links.nth(1).click();
+    await user.getByText("当前第 12 / 12 页", { exact: true }).waitFor();
+    await user.setViewportSize({ width: 1440, height: 1000 });
+    await jumpInput.fill("1");
+    await jumpInput.press("Enter");
+    await user.getByText("当前第 1 / 12 页", { exact: true }).waitFor();
+    await user.waitForFunction(() => {
+      const toolbar = document.querySelector(".pdfToolbar");
+      const canvas = document.querySelector(
+        '.pdfPage[data-page-number="1"] canvas',
+      );
+      return (
+        toolbar?.getBoundingClientRect().height < 60 &&
+        canvas?.getBoundingClientRect().width > 800
+      );
+    });
+    await user.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
     const toolbarTop = await user
       .locator(".pdfToolbar")
       .evaluate((el) => el.getBoundingClientRect().top);
@@ -722,7 +1342,7 @@ const errors = [];
     await tagSearch.press("Escape");
     assert.equal(errors.length, 0, errors.join("\n"));
     console.log(
-      "PASS: real Markdown/PDF uploads; conditional full-description entry; complete safe multiline details; desktop drawer/mobile bottom panel; preserved filters/favorites/scroll/card size; detail-to-original preview; public/user/admin details; favorite/edit/safe Markdown; continuous PDF scrolling/jumps/virtualization/mobile; tag filtering; ownership; public publishing; delete; no external images or page errors",
+      "PASS: real Markdown/PDF uploads; target-only TOC selection trace for 7-to-16 and nearby jumps; rapid navigation/wheel/PageUp/reduced-motion; 40-heading automatic TOC with hierarchy/long labels, independent scrolling and active-section tracking; mobile TOC/selection/Esc without shifting the reader; no-heading/short/error states; explicit/Chinese/duplicate heading anchors and footnotes without navigation; MD/PDF external links open isolated new tabs; PDF direct/named destinations and rotated/mobile link coordinates; conditional full-description entry; complete safe multiline details; desktop drawer/mobile bottom panel; preserved filters/favorites/scroll/card size; detail-to-original preview; public/user/admin details; favorite/edit/safe Markdown; continuous PDF scrolling/jumps/virtualization/mobile; tag filtering; ownership; public publishing; delete; no external images or page errors",
     );
   } catch (error) {
     console.error("Browser page errors:", errors);
