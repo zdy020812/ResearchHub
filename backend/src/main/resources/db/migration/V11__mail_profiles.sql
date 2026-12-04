@@ -1,0 +1,15 @@
+CREATE TABLE mail_profile (
+ id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ namespace VARCHAR(120) NOT NULL, name VARCHAR(80) NOT NULL, provider VARCHAR(24) NOT NULL,
+ email VARCHAR(254) NOT NULL, host VARCHAR(253) NOT NULL, port INT NOT NULL,
+ security VARCHAR(16) NOT NULL, secret_cipher TEXT NOT NULL, revision BIGINT NOT NULL DEFAULT 1,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ KEY idx_mail_namespace(namespace,created_at)
+);
+CREATE TABLE mail_selection (
+ namespace VARCHAR(120) PRIMARY KEY, mode VARCHAR(16) NOT NULL DEFAULT 'ENV',
+ profile_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ FOREIGN KEY(profile_id) REFERENCES mail_profile(id),
+ CHECK(mode IN ('ENV','DATABASE','DISABLED'))
+);

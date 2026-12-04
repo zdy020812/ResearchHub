@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-04",
+  "testType": "isolated backend + actual SMTP on localhost + Chrome",
+  "externalMessagesSent": 0,
+  "capturedMessages": 3,
+  "senders": [
+    "sender-a@example.org",
+    "sender-b@example.org",
+    "sender-b@example.org"
+  ],
+  "verified": [
+    "System settings models/mail tabs and legacy route redirect",
+    "Admin-only and CSRF",
+    "NetEase preset save, encrypted/no read-back, blank secret edit",
+    "Authenticated SMTP test sends no email",
+    "Active sender switch changes real verification message From",
+    "Verification code completes new account registration",
+    "Failed authentication leaves active sender unchanged",
+    "Backend restart preserves active sender",
+    "Disable blocks verification without fallback",
+    "390px layout and existing models view"
+  ]
+}

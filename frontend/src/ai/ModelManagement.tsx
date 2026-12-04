@@ -13,7 +13,7 @@ const providers = [
   { value: "OPENAI_COMPATIBLE", label: "其他 OpenAI 兼容接口", url: "", model: "" },
   { value: "LOCAL", label: "本地 Embedding（无需 API Key）", url: "", model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2" },
 ];
-export default function ModelManagement() {
+export default function ModelManagement({ embedded = false }: { embedded?: boolean }) {
   const [profiles, setProfiles] = useState<Profile[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [open, setOpen] = useState(false), [target, setTarget] = useState<Profile>(), [saving, setSaving] = useState(false), [testing, setTesting] = useState<string>();
   const [revision, setRevision] = useState(0), [form] = Form.useForm();
@@ -38,7 +38,7 @@ export default function ModelManagement() {
     Modal.confirm({ title: "删除这组模型配置？", content: "使用该配置的现有任务会阻止删除。删除 Embedding 配置后，对应索引需要重新配置并重建。", okText: "删除配置", cancelText: "取消", okButtonProps: { danger: true }, onOk: async () => { await api(`/admin/models/${profile.id}`, { method: "DELETE" }); setRevision(v => v + 1); } });
   }
   return <>
-    <div className="pageHead"><div><div className="eyebrow">MODEL CONNECTIONS</div><Title level={2}>模型 API 配置</Title><Text type="secondary">为科研问答选择模型，分别管理对话与向量服务</Text></div><Button type="primary" icon={<PlusOutlined />} onClick={() => edit()}>添加模型配置</Button></div>
+    <div className={embedded ? "settingsToolbar" : "pageHead"}><div>{!embedded && <div className="eyebrow">MODEL CONNECTIONS</div>}<Title level={embedded ? 4 : 2}>模型 API 配置</Title><Text type="secondary">为科研问答选择模型，分别管理对话与向量服务</Text></div><Button type="primary" icon={<PlusOutlined />} onClick={() => edit()}>添加模型配置</Button></div>
     <Alert type="info" showIcon icon={<ApiOutlined />} message="每种用途同时启用一组配置" description="可保存多家厂商、多组 API Key，再选择当前启用项。切换影响新任务；已受理任务保留原配置。密钥加密保存，页面不会回显完整值。" style={{ marginBottom: 24 }} />
     <div className="modelSummaryGrid">{["CHAT", "EMBEDDING"].map(type => { const current = profiles.find(p => p.kind === type && p.active); return <Card key={type}><Text type="secondary">{type === "CHAT" ? "当前对话模型" : "当前 Embedding"}</Text><Title level={4}>{current?.name || "未启用"}</Title><Text type="secondary">{current?.model || (type === "CHAT" ? "问答将明确使用模拟模式" : "请先启用后再建立索引")}</Text></Card>; })}</div>
     {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => setRevision(v => v + 1)}>重试</Button>} />}

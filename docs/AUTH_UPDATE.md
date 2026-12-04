@@ -37,6 +37,8 @@ unset ADMIN_INIT_PASSWORD
 
 QQ SMTP 要求开启相关服务并使用授权码，可参考 [QQ 邮箱帮助](https://service.mail.qq.com/detail/0/1087) 和 [腾讯云官方配置说明（PDF）](https://main.qcloudimg.com/raw/document/product/pdf/1207_45116_cn.pdf)。
 
+M4 系统配置扩展后，管理员可在「系统配置 → 邮件发送」保存并切换邮箱，数据库启用项优先于上述环境变量。旧 TLS 发件邮箱首次升级自动加密导入。`USE_LOCAL_MAIL=1` 使用独立测试命名空间，需要重新登录；详细操作见 [系统配置说明](SYSTEM_SETTINGS.md)。
+
 检查 SMTP 连接及认证，不发邮件：
 
 ```bash

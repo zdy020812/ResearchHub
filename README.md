@@ -1,6 +1,6 @@
 # ResearchHub — AI 科研协作与资源调度平台
 
-当前交付 **M0 + M1 + M2 + M3a + M3b + M4**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及可靠任务调度、Python 文档解析、Qdrant 向量检索、真实模型问答、页码引用与管理员多厂商模型 API 配置。前后端均连接真实本机服务。GPU、社区、实验与报告等后续业务尚未实现。
+当前交付 **M0 + M1 + M2 + M3a + M3b + M4**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及可靠任务调度、Python 文档解析、Qdrant 向量检索、真实模型问答、页码引用与管理员系统配置（模型 API、验证码发件邮箱）。前后端均连接真实本机服务。GPU、社区、实验与报告等后续业务尚未实现。
 
 ## 技术与目录
 
@@ -14,7 +14,7 @@
 
 本机已经生成被 Git 忽略的 `.env` 并填入用户提供的连接参数。**直接使用该文件即可**，无需重新安装或启动数据库。新检出环境才需要复制 `.env.example` 为 `.env`，填写自己的密码。含本地密码的原需求文档也已加入 `.gitignore`。
 
-本机 `.env` 已配置真实 QQ SMTP，无需启动本地邮件捕获器即可发信。使用下面的后端和前端命令，在独立终端运行；本地捕获器只在本地回归测试时启用：
+本机 `.env` 已配置真实 QQ SMTP。升级后首次启动会将该邮箱加密导入「系统配置 → 邮件发送」；之后选择的启用项优先，无需修改 .env 或重启。使用下面的后端和前端命令，在独立终端运行；本地捕获器只在本地回归测试时启用：
 
 ```bash
 # 可选：本地 SMTP 捕获器，Python 3.9+，无第三方依赖
@@ -46,7 +46,7 @@ Spring Boot 本身不自动读取任意 `.env`；脚本中的 `source` 才是加
 
 ### 首次数据库迁移
 
-本机 `researchhub` 库已创建，Flyway V1～V9 已成功执行（含资料库与可靠任务调度）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
+本机 `researchhub` 库已创建，Flyway V1～V11 已成功执行（含资料库、可靠任务调度、模型与邮箱配置）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root -p -e 'CREATE DATABASE IF NOT EXISTS researchhub DEFAULT CHARACTER SET utf8mb4;'
@@ -88,8 +88,9 @@ docker compose -f infra/compose.yaml up -d
 | `REDIS_DATABASE` | 固定 6，其他值拒绝启动 |
 | `REDIS_PREFIX` | `researchhub:`，测试使用其下独立随机前缀 |
 | `MAIL_HOST / MAIL_PORT` | `127.0.0.1 / 1025`，默认本地捕获器；本机 .env 已覆盖为 QQ SMTP |
-| `MAIL_USERNAME / MAIL_PASSWORD / MAIL_FROM` | 发件邮箱、SMTP 授权码与发件人；仅保存在本地 .env |
+| `MAIL_USERNAME / MAIL_PASSWORD / MAIL_FROM` | 启动默认邮箱、SMTP 授权码与发件人；数据库启用项优先 |
 | `MAIL_AUTH / MAIL_SSL / MAIL_STARTTLS` | QQ 465 使用 true / true / false |
+| `MAIL_BOOTSTRAP_ENABLED` | 默认 true；首次加密导入已有 TLS 启动邮箱，不覆盖管理页面选择 |
 | `SERVER_PORT` | 18080 |
 | `COOKIE_SECURE` | 本机 HTTP 为 false，HTTPS 部署必须 true |
 | `ALLOWED_ORIGINS` | 默认包括本机前端 5174；更改前端地址时同步设置 |
@@ -190,7 +191,9 @@ PDF 现支持滚轮连续阅读、回车/按钮跳转及实时当前页，工具
 
 ## M4 真实模型与科研问答
 
-管理员进入 [模型 API 配置](http://127.0.0.1:5174/admin/models)，可以添加多家厂商、多组 API Key，分别选择启用的对话和 Embedding 配置。用户提供的 DeepSeek 已加密保存并启用，模型为 `deepseek-flash`；列表仅显示密钥末四位，编辑留空可保留，切换后新任务使用新配置。
+管理员进入 [系统配置 → 模型 API](http://127.0.0.1:5174/admin/settings?tab=models)，可以添加多家厂商、多组 API Key，分别选择启用的对话和 Embedding 配置。用户提供的 DeepSeek 已加密保存并启用，模型为 `deepseek-flash`；列表仅显示密钥末四位，编辑留空可保留，切换后新任务使用新配置。
+
+[系统配置 → 邮件发送](http://127.0.0.1:5174/admin/settings?tab=mail) 支持多组 QQ、网易 163/126/Yeah 和其他 SMTP 邮箱。填写邮箱与授权码保存，再点击「启用此邮箱」；SMTP 连接与认证成功后，新验证码立即使用该邮箱。失败保留原启用项，测试连接不发邮件，授权码加密且不回显。使用与运维见 [系统配置说明](docs/SYSTEM_SETTINGS.md)。原 `/admin/models` 自动跳转到模型标签页。
 
 普通用户进入 [AI 科研问答](http://127.0.0.1:5174/chat)，选择自己的或公共资料，建立索引后提问。支持多轮、SSE、PDF 页码/Markdown 章节引用、停止生成、历史恢复和多文档后台分析。真实外部调用前需确认发送所选片段；初版验收使用合成资料；后续质量复验使用用户已选择并要求改进的两篇论文及同一已配置模型，详情见 [RAG 质量报告](docs/RAG_QUALITY.md)。未启用模型时明确显示模拟，不伪装真实生成。
 

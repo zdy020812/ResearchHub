@@ -22,7 +22,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
+import com.researchhub.settings.VerificationMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -36,7 +36,7 @@ public class AuthService {
   private final StringRedisTemplate redis;
   private final UserMapper users;
   private final JdbcTemplate jdbc;
-  private final JavaMailSender mail;
+  private final VerificationMailSender mail;
   private final Passwords passwords;
   private final SecureRandom random = new SecureRandom();
   private final String prefix;
@@ -47,7 +47,7 @@ public class AuthService {
       StringRedisTemplate redis,
       UserMapper users,
       JdbcTemplate jdbc,
-      JavaMailSender mail,
+      VerificationMailSender mail,
       Passwords passwords,
       @Value("${app.redis-prefix}") String prefix,
       @Value("${app.cookie-secure:false}") boolean secure,

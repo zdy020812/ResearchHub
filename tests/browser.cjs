@@ -23,6 +23,8 @@ if (process.env.USE_LOCAL_MAIL === "1")
     MAIL_SSL: "false",
     MAIL_STARTTLS: "false",
     MAIL_FROM: "no-reply@researchhub.local",
+    REDIS_PREFIX: "researchhub:test:local-mail:",
+    MAIL_BOOTSTRAP_ENABLED: "false",
   });
 if (!["127.0.0.1", "localhost"].includes(env.MAIL_HOST || "127.0.0.1")) {
   throw new Error(

@@ -10,6 +10,8 @@ fi
 if [[ "${USE_LOCAL_MAIL:-0}" == "1" ]]; then
   export MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_USERNAME= MAIL_PASSWORD=
   export MAIL_AUTH=false MAIL_SSL=false MAIL_STARTTLS=false MAIL_FROM=no-reply@researchhub.local
+  # 隔离系统配置与会话，避免数据库中启用的真实发件邮箱覆盖本地捕获器。
+  export REDIS_PREFIX=researchhub:test:local-mail: MAIL_BOOTSTRAP_ENABLED=false
 fi
 # 本机默认 Java 8，优先选择已有的 JDK 17，不安装或修改系统 Java。
 if [[ -x /usr/libexec/java_home ]]; then

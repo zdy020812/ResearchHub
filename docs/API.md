@@ -4,6 +4,23 @@
 
 
 
+## 系统配置：验证码邮箱
+
+管理页面 `/admin/settings?tab=mail`；旧 `/admin/models` 跳转到模型标签页。下列接口均要求 ADMIN，写入还要求 Origin 与 CSRF。
+
+| 方法 | 路径 | 内容 |
+| --- | --- | --- |
+| GET | `/api/admin/mail-profiles` | profiles、presets、mode（ENV/DATABASE/DISABLED）、encryptionReady；不返回授权码或密文 |
+| POST | `/api/admin/mail-profiles` | 新增 `{name,provider,email,authorizationCode,host?,port?,security?}`，默认未启用；返回 `{id}` |
+| PUT | `/api/admin/mail-profiles/{id}` | 编辑同上并带 revision；授权码留空保留，变更账号/服务器必须提供新值 |
+| POST | `/api/admin/mail-profiles/{id}/activate` | `{enabled,revision}`；启用前真实 SMTP 连接与认证，成功才切换，失败保留原项 |
+| POST | `/api/admin/mail-profiles/{id}/test` | `{revision}`；连接与认证，不发送邮件 |
+| DELETE | `/api/admin/mail-profiles/{id}?revision=N` | 当前启用项不能删除，需先切换/停用 |
+
+provider：`QQ / NETEASE_163 / NETEASE_126 / NETEASE_YEAH / CUSTOM`。预设使用服务器端固定 SMTP 参数并校验邮箱域名；CUSTOM 要求公开 SMTP 地址、1～65535 端口与 SSL/STARTTLS。新增必须提供授权码。revision 过期返回 409；授权失败返回通用 400，不转发厂商错误或秘密。
+
+验证码接口不变；每次发送读取当前启用项。显式停用返回验证码发送 503，清除本次验证码与冷却键；密码登录正常。启用状态持久化，多实例即时读取。详见 [系统配置说明](SYSTEM_SETTINGS.md)。
+
 ## M4 当前新增协议
 
 管理员模型配置的 `maxTokens` 接受正整数，默认 1536，无 4096 业务上限；原值传给兼容接口的 `max_tokens`。厂商模型的可用范围和平台每日 Token 预算独立生效。真实模型结果不按固定 18000/20000 字符截断。

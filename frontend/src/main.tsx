@@ -36,7 +36,7 @@ import {
   UserOutlined,
   ExperimentOutlined,
   MessageOutlined,
-  ApiOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
@@ -47,7 +47,7 @@ import AvatarEditor from "./profile/AvatarEditor";
 const Library = lazy(() => import("./library/Library"));
 const TaskCenter = lazy(() => import("./tasks/TaskCenter"));
 const Chat = lazy(() => import("./ai/Chat"));
-const ModelManagement = lazy(() => import("./ai/ModelManagement"));
+const SystemSettings = lazy(() => import("./settings/SystemSettings"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
 function App() {
@@ -157,7 +157,7 @@ function App() {
                             icon: <ExperimentOutlined />,
                             label: <Link to="/admin/tasks">任务运维</Link>,
                           },
-                          { key: "/admin/models", icon: <ApiOutlined />, label: <Link to="/admin/models">模型 API 配置</Link> },
+                          { key: "/admin/settings", icon: <SettingOutlined />, label: <Link to="/admin/settings">系统配置</Link> },
                           {
                             key: "/admin/users",
                             icon: <TeamOutlined />,
@@ -205,7 +205,7 @@ function App() {
                     <>
                       <Link to="/admin/tasks">任务运维</Link>
                       <Link to="/admin/users">用户管理</Link>
-                      <Link to="/admin/models">模型配置</Link>
+                      <Link to="/admin/settings">系统配置</Link>
                     </>
                   )}
                 </nav>
@@ -229,7 +229,8 @@ function App() {
                       }
                     />
                     <Route path="chat" element={<Suspense fallback={<Spin />}><Chat /></Suspense>} />
-                    <Route path="admin/models" element={user.role === "ADMIN" ? <Suspense fallback={<Spin />}><ModelManagement /></Suspense> : <Result status="403" title="无管理权限" />} />
+                    <Route path="admin/settings" element={user.role === "ADMIN" ? <Suspense fallback={<Spin />}><SystemSettings /></Suspense> : <Result status="403" title="无管理权限" />} />
+                    <Route path="admin/models" element={user.role === "ADMIN" ? <Navigate to="/admin/settings?tab=models" replace /> : <Result status="403" title="无管理权限" />} />
                     <Route
                       path="tasks"
                       element={
