@@ -1,1 +1,13 @@
 redis==8.2.0
+fastapi==0.123.0
+uvicorn==0.38.0
+httpx==0.28.1
+qdrant-client==1.16.1
+fastembed==0.7.4
+PyMuPDF==1.26.6
+
+llama-index-core==0.14.22
+docling==2.156.0
+transformers==5.8.1
+huggingface-hub==1.33.0
+markdown-it-py==4.3.0

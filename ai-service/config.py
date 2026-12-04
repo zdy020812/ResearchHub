@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def environment():
     values = dict(os.environ)
+    inherited = set(values)
     env_file = ROOT / ".env"
     if env_file.exists():
         for line in env_file.read_text().splitlines():
@@ -19,7 +20,7 @@ def environment():
             if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
                 continue
             parts = shlex.split(raw, comments=True)
-            values.setdefault(key, parts[0] if parts else "")
+            if key not in inherited: values[key] = parts[0] if parts else ""
     return values
 
 

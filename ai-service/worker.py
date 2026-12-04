@@ -25,7 +25,7 @@ if ARGV[4]=='ACK' then return redis.call('XACK',KEYS[1],ARGV[1],ARGV[2]) end
 redis.call('XCLAIM',KEYS[1],ARGV[1],ARGV[3],0,ARGV[2],'JUSTID');return 1
 """
 class CallbackError(Exception):
-    def __init__(self,status): self.status=status
+    def __init__(self,status,code=None): self.status=status;self.code=code
 
 class MockWorker:
     def __init__(self,values):
@@ -51,7 +51,7 @@ class MockWorker:
         request=Request(self.base+"/internal/ai/protocol",headers={"X-Worker-Token":self.token})
         try:
             with urlopen(request,timeout=5) as response: data=json.load(response)
-            if data.get("protocol")!=2:raise ValueError("请先启动 M3b 后端")
+            if data.get("protocol")!=4:raise ValueError("请先启动 M4 后端")
             self.claim_idle_ms=max(self.claim_idle_ms,int(data["leaseSeconds"])*1000+1000)
         except HTTPError as error:raise ValueError("Worker 无法连接 M3b 内部协议，请检查后端及本机凭据") from None
     def post(self,task_id,action,body):
@@ -63,11 +63,14 @@ class MockWorker:
                 left=self.deadline-time.monotonic()
                 if left<=0:raise CallbackError(503)
                 timeout=min(timeout,max(0.1,left))
-            request=Request(self.base+path,data=payload,headers={"Content-Type":"application/json","X-Worker-Token":self.token},method="POST")
+            request=Request(self.base+path,data=payload,headers={"Content-Type":"application/json","X-Worker-Token":self.token,"X-Worker-Protocol":"4"},method="POST")
             try:
                 with urlopen(request,timeout=timeout) as response:return json.load(response)
             except HTTPError as error:
-                if error.code<500:raise CallbackError(error.code) from None
+                if error.code<500:
+                    try:code=json.loads(error.read(2048)).get("code")
+                    except Exception:code=None
+                    raise CallbackError(error.code,code) from None
             except (URLError,TimeoutError,OSError):pass
             if retry<2:time.sleep(0.2*(retry+1))
         raise CallbackError(503)
@@ -84,6 +87,9 @@ class MockWorker:
         if not claim["claimed"]:return claim["ack"]
         self.deadline=claim_started+claim["leaseSeconds"]*0.9
         self.fault("after-start")
+        if claim.get("work"):
+            from rag_work import execute_work
+            return execute_work(self,task_id,claim,message_id,claim_started)
         common={"workerId":self.consumer,"runVersion":claim["runVersion"],"leaseToken":claim["leaseToken"]}
         task=claim["input"];duration=task["durationSeconds"]
         start=time.monotonic()-claim["resumeProgress"]/95*duration
@@ -147,7 +153,7 @@ class MockWorker:
             except (URLError,redis.RedisError,OSError) as error:
                 LOG.warning("等待本机后端/Redis 就绪 reason=%s",type(error).__name__);time.sleep(1)
         if self.stopping:return
-        LOG.info("M3b 模拟 Worker 已连接 Redis DB 6，支持租约与消费接管")
+        LOG.info("M4 Worker 已连接 Redis DB 6，支持模拟任务、文档索引与 RAG")
         try:
             while not self.stopping:
                 try:
@@ -178,7 +184,7 @@ def re_valid_id(value):
     except (ValueError,AttributeError,TypeError):return False
 
 def main():
-    parser=argparse.ArgumentParser(description="ResearchHub M3b 本地模拟 Worker")
+    parser=argparse.ArgumentParser(description="ResearchHub M4 文档与 RAG Worker")
     parser.add_argument("--once",action="store_true",help="最多处理一条消息后退出")
     args=parser.parse_args()
     try:
@@ -191,4 +197,6 @@ def main():
     return 0
 if __name__=="__main__":
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     raise SystemExit(main())

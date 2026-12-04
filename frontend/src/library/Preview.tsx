@@ -6,10 +6,10 @@ import type { DocumentView } from "./documents";
 import MarkdownReader from "./MarkdownReader";
 export default function Preview({
   id,
-  onClose,
+  onClose, initialPage, initialAnchor,
 }: {
   id: number;
-  onClose: () => void;
+  onClose: () => void; initialPage?: number; initialAnchor?: string;
 }) {
   const [view, setView] = useState<DocumentView>(),
     [error, setError] = useState("");
@@ -54,13 +54,13 @@ export default function Preview({
               </Typography.Text>
             )}
             <Typography.Text type="secondary">
-              原文件预览 · 尚未建立 AI 索引
+              {d.indexStatus === "READY" ? "AI 索引已就绪" : d.indexStatus === "INDEXING" || d.indexStatus === "QUEUED" ? "正在建立 AI 索引" : "原文件预览 · 尚未建立 AI 索引"}
             </Typography.Text>
           </Space>
           {d.format === "PDF" ? (
-            <PdfReader id={id} />
+            <PdfReader id={id} initialPage={initialPage} />
           ) : (
-            <MarkdownReader id={id} />
+            <MarkdownReader id={id} initialAnchor={initialAnchor} />
           )}
         </>
       )}

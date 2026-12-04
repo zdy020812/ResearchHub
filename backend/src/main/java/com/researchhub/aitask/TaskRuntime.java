@@ -36,7 +36,9 @@ public class TaskRuntime {
   public <T>T transaction(Supplier<T> work){return tx.execute(status->work.get());}
   public String stream(){return prefix+"stream:ai:tasks";}
   public String events(String id){return prefix+"stream:ai:events:"+id;}
-  public String quotaKey(long user,LocalDate day){return prefix+"ai:quota:"+user+":"+day;}
+  public String quotaKey(long user,LocalDate day){return quotaKey(user,day,"DAILY_TASK");}
+  public String quotaKey(long user,LocalDate day,String type){return prefix+(type.equals("CHAT_TURN")?"ai:chat:quota:":"ai:quota:")+user+":"+day;}
+  public String quotaType(Task task){return task.taskType().equals("RAG_ANSWER")?"CHAT_TURN":"DAILY_TASK";}
   public String reservation(String id){return prefix+"ai:reserve:"+id;}
   public String idemKey(long user,String key){return prefix+"ai:idem:"+user+":"+AuthService.hash(key);}
   public LocalDate day(){return LocalDate.ofInstant(repo.now(),settings.zone);}
@@ -60,7 +62,7 @@ public class TaskRuntime {
     Long created=redis.execute(group,List.of(stream()),prefix+"ai-workers");
     if(!Long.valueOf(1).equals(created))throw unavailable();
     var days=jdbc.queryForList("SELECT DISTINCT user_id,quota_day FROM ai_task WHERE queue_namespace=? AND quota_day>=?",prefix,day().minusDays(7));
-    for(var row:days)syncQuota(((Number)row.get("user_id")).longValue(),LocalDate.parse(row.get("quota_day").toString()));
+    for(var row:days){long user=((Number)row.get("user_id")).longValue();LocalDate day=LocalDate.parse(row.get("quota_day").toString());syncQuota(user,day);syncQuota(user,day,"CHAT_TURN");}
     repairLeases();
     for(Task task:repo.matching("status='QUEUED'")){
       jdbc.update("UPDATE ai_task SET dispatch_version=dispatch_version+1,last_message_id=NULL,updated_at=? WHERE id=?",repo.ts(repo.now()),task.id());
@@ -69,24 +71,26 @@ public class TaskRuntime {
     jdbc.update("UPDATE ai_runtime SET epoch=?,recovery_count=recovery_count+1,recovered_at=? WHERE namespace=?",next,repo.ts(repo.now()),prefix);
     redis.opsForValue().set(prefix+"ai:epoch",next);
   }
-  public int reserved(long user,LocalDate day){
-    var ids=jdbc.query("SELECT id FROM ai_task WHERE queue_namespace=? AND user_id=? AND quota_day=? AND status='CREATED'",(r,n)->r.getString(1),prefix,user,day);
+  public int reserved(long user,LocalDate day){return reserved(user,day,"DAILY_TASK");}
+  public int reserved(long user,LocalDate day,String type){
+    var ids=jdbc.query("SELECT id FROM ai_task WHERE queue_namespace=? AND user_id=? AND quota_day=? AND status='CREATED' AND (task_type='RAG_ANSWER')=?",(r,n)->r.getString(1),prefix,user,day,type.equals("CHAT_TURN"));
     if(ids.isEmpty())return 0;
     var markers=redis.opsForValue().multiGet(ids.stream().map(this::reservation).toList());
     int count=0;for(int i=0;markers!=null&&i<ids.size();i++)if(ids.get(i).equals(markers.get(i)))count++;
     return count;
   }
-  public int syncQuota(long user,LocalDate day){
-    int limit=repo.dayLimit(user,day,settings.dailyLimit,false);
-    int remaining=Math.max(0,limit-repo.used(user,day)-reserved(user,day));
-    String key=quotaKey(user,day),type=redis.type(key).code();
-    if(!List.of("none","string").contains(type))throw unavailable();
+  public int syncQuota(long user,LocalDate day){return syncQuota(user,day,"DAILY_TASK");}
+  public int syncQuota(long user,LocalDate day,String type){
+    int limit=type.equals("CHAT_TURN")?settings.dailyChatLimit:repo.dayLimit(user,day,settings.dailyLimit,false);
+    int remaining=Math.max(0,limit-repo.used(user,day,type)-reserved(user,day,type));
+    String key=quotaKey(user,day,type),keyType=redis.type(key).code();
+    if(!List.of("none","string").contains(keyType))throw unavailable();
     if(!Integer.toString(remaining).equals(redis.opsForValue().get(key)))redis.opsForValue().set(key,Integer.toString(remaining),Duration.ofSeconds(quotaTtl(day)));
     return remaining;
   }
   public String reserve(Task task){
-    syncQuota(task.userId(),task.quotaDay());
-    List<?> result=redis.execute(reserve,List.of(quotaKey(task.userId(),task.quotaDay()),reservation(task.id()),idemKey(task.userId(),task.idempotencyKey())),task.id(),Long.toString(quotaTtl(task.quotaDay())));
+    syncQuota(task.userId(),task.quotaDay(),quotaType(task));
+    List<?> result=redis.execute(reserve,List.of(quotaKey(task.userId(),task.quotaDay(),quotaType(task)),reservation(task.id()),idemKey(task.userId(),task.idempotencyKey())),task.id(),Long.toString(quotaTtl(task.quotaDay())));
     return result==null?"UNAVAILABLE":String.valueOf(result.get(0));
   }
   private void clearPattern(String pattern){

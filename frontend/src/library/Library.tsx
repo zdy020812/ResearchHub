@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { indexLabel } from "../ai/types";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Alert,
@@ -400,10 +402,12 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                     {d.pageCount ? ` · ${d.pageCount} 页` : ""} ·{" "}
                     {(d.sizeBytes / 1024).toFixed(1)} KB
                   </div>
+                  {d.indexStatus !== "NOT_INDEXED" && <Tag color={d.indexStatus === "READY" ? "green" : "default"}>{indexLabel(d.indexStatus)}</Tag>}
                   <div className="documentActions">
                     <Button type="link" onClick={() => setPreview(d.id)}>
                       预览
                     </Button>
+                    <Button type="link"><Link to={`/chat?document=${d.id}&scope=${d.visibility === "PUBLIC" ? "public" : "private"}`}>{d.indexStatus === "READY" ? "AI 问答" : "AI 索引"}</Link></Button>
                     <Button
                       type="text"
                       aria-label={view.favorite ? "取消收藏" : "收藏"}
@@ -464,8 +468,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
         />
       )}
       <div className="libraryFootnote">
-        支持 PDF 与 Markdown 原文件预览。文档解析、全文检索和 AI
-        索引将在后续阶段开放。
+        支持 PDF 与 Markdown 预览、文档解析与向量检索。进入 AI 科研问答后可建立索引、选择资料并查看原文引用。
       </div>
       <Modal
         open={open}

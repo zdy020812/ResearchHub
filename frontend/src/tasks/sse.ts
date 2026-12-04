@@ -69,7 +69,7 @@ export function followTaskEvents(id: string, handlers: {
         });
         if (!response.ok) {
           if (response.status === 401) window.dispatchEvent(new Event("auth-expired"));
-          if ([400,401,403,404].includes(response.status)) { finished = true; handlers.onError("实时连接已关闭，请检查登录状态或任务权限"); break; }
+          if ([400,401,403,404,410].includes(response.status)) { finished = true; handlers.onError("实时连接已关闭，请检查登录状态或任务权限"); break; }
           throw new Error("实时连接暂不可用，正在重连");
         }
         if (!response.body || !response.headers.get("Content-Type")?.includes("text/event-stream")) throw new Error("实时连接返回格式异常");

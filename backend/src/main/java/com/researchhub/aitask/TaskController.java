@@ -97,7 +97,8 @@ public class TaskController {
   }
 
   @PostMapping("/internal/ai/tasks/{id}/start")
-  public Claim start(@PathVariable String id, @Valid @RequestBody ClaimBody body) {
+  public Claim start(@PathVariable String id, @Valid @RequestBody ClaimBody body,@RequestHeader(value="X-Worker-Protocol",defaultValue="0")int protocol) {
+    if(protocol!=4)throw new com.researchhub.common.ApiException(400,"WORKER_PROTOCOL_MISMATCH","请升级并重启 M4 Worker");
     return tasks.claim(id, body);
   }
 

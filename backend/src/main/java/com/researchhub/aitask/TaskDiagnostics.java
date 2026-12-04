@@ -19,7 +19,7 @@ public class TaskDiagnostics {
     });}catch(Exception e){return Map.of("ready",false,"globalLimit",settings.globalConcurrency,"userDefaultLimit",settings.userConcurrency);}
   }
   private long count(String where){return jdbc.queryForObject("SELECT COUNT(*) FROM ai_task WHERE queue_namespace=? AND "+where,Long.class,repo.namespace());}
-  public Map<String,Object> protocol(){return Map.of("protocol",2,"leaseSeconds",settings.leaseSeconds);}
+  public Map<String,Object> protocol(){return Map.of("protocol",4,"leaseSeconds",settings.leaseSeconds);}
   public Map<String,Object> users(String search,int page,int size){
     String filter="%"+search+"%";
     long total=jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE email LIKE ? OR nickname LIKE ?",Long.class,filter,filter);

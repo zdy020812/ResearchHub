@@ -1,9 +1,40 @@
-# ResearchHub API（M0 / M1 / M2 / M3a / M3b）
+# ResearchHub API（M0 / M1 / M2 / M3a / M3b / M4）
 
 前端同源地址 `http://127.0.0.1:5174`；后端本机端口 18080。成功响应为资源对象，错误统一为 `{code, message, requestId, data}`，同时返回 HTTP 401/403/400/429/503 等真实状态，响应头携带 `X-Request-Id`。
 
 
-## M3b 任务协议（当前版本）
+
+## M4 当前新增协议
+
+管理员模型配置的 `maxTokens` 接受正整数，默认 1536，无 4096 业务上限；原值传给兼容接口的 `max_tokens`。厂商模型的可用范围和平台每日 Token 预算独立生效。真实模型结果不按固定 18000/20000 字符截断。
+
+| 方法 | 路径 | 权限 / 内容 |
+| --- | --- | --- |
+| GET / POST | `/api/admin/models` | ADMIN；脱敏列表 / 创建配置 |
+| PUT / DELETE | `/api/admin/models/{id}` | ADMIN；版本校验编辑 / 删除；使用中拒绝修改 |
+| POST | `/api/admin/models/{id}/activate` | ADMIN，`{enabled}`；按 CHAT/EMBEDDING 分别选择唯一配置 |
+| POST | `/api/admin/models/{id}/test` | ADMIN；只测试厂商模型目录，不生成回答 |
+| GET | `/api/ai/settings` | 当前公开模型名称/模式、Embedding 名称、问答日次数，无 API Key |
+| GET | `/api/ai/documents?scope=private|public` | 当前允许的资料和实时索引状态，最多 200 条 |
+| POST | `/api/documents/{id}/index` | 本人或公共管理员；Idempotency-Key，`{externalConsent}`，202 / 重送 200 |
+| POST | `/api/ai/analyze` | 本人；问题 + 1–10 个文档 ID + externalConsent/mock；重型任务 |
+| GET / POST | `/api/chat/conversations` | 本人会话列表 / 新建 |
+| GET / DELETE | `/api/chat/conversations/{id}` | 本人历史 / 取消未完成任务并软删除 |
+| POST | `/api/chat/messages` | `{conversationId,question,documentIds,externalConsent,mock}` + Idempotency-Key，独立问答额度 |
+| POST | `/internal/ai/tasks/{id}/evidence` | Worker；运行版本/token、候选 chunk ID；再次查权威权限后返回证据 |
+| POST | `/internal/ai/tasks/{id}/model-call` | Worker；运行版本/token；模型速率与 Token 预算预占 |
+| GET | `/internal/ai/tasks/{id}/documents/{documentId}` | Worker；X-Task-Version / X-Task-Lease，必须为当前运行的索引源文件 |
+
+模型配置字段：name、kind=CHAT/EMBEDDING、provider、baseUrl、model、apiKey、maxTokens、revision。列表只返回 hasKey/keyHint，不返回完整密钥或密文。provider 预设 DEEPSEEK / DASHSCOPE / SILICONFLOW / MOONSHOT / ZHIPU / OPENAI_COMPATIBLE / LOCAL；LOCAL 仅 Embedding。
+
+Task 类型增加 INDEX_DOCUMENT / RAG_ANSWER / DOCUMENT_ANALYSIS，原 MOCK 仍可用。Summary 增 taskType/mock；Detail 增 citations/modelInfo。引用为 `{code,chunkId,documentId,revision,page,section,anchor,quote,title}`；page 来自解析，不采信模型自报页码。源变更/不可访问返回 410 SOURCE_CHANGED，其他用户和管理员读私有任务/会话仍 404。
+
+**内部 Worker 协议现为 4**：`/start` 必须携带 X-Worker-Protocol: 4。旧 M3b/M4 Worker 必须升级并重启。finish 增 data（索引 sections/chunks、Markdown 解析版本或厂商 usage / 有限失败代码）；input/work 只在内部租约领取返回，包含短期执行所需服务配置，普通任务详情/管理员列表不暴露。
+
+SSE 路径和游标沿用 M3b，真实 delta 在输出后持久化；重连不重发模型请求。新尝试重新生成时 reset 清除旧草稿。普通问答计 CHAT_TURN 流水，不使用 DAILY_TASK；索引/多文档分析仍使用后者。模型调用的频率/Token 预算独立保护。
+
+
+## M3b 任务协议（历史基础，M4 覆盖新增项）
 
 本节覆盖后文 M3a 历史任务协议中的状态和 Worker 参数；登录、用户资料与文档接口保持原约定。
 
@@ -16,7 +47,7 @@
 | GET | `/api/admin/ai/runtime` | 管理员；运行/排队/等待/待确认、Outbox、恢复次数、异常消息与 Worker 数，无私人内容 |
 | GET | `/api/admin/ai/quotas` | 管理员；search（邮箱/昵称）、page、size≤50，返回用户额度配置和今日已用 |
 | PATCH | `/api/admin/users/{id}/quota` | 管理员，`{dailyLimit:0..1000, concurrencyLimit:1..100}`；更新今日/未来配置、保留已用并审计 |
-| GET | `/internal/ai/protocol` | Worker 专用凭据，返回 protocol=2 与 leaseSeconds |
+| GET | `/internal/ai/protocol` | Worker 专用凭据，M3b 返回 protocol=2，当前 M4 返回 protocol=4 与 leaseSeconds |
 | POST | `/internal/ai/tasks/{id}/start` | Worker；`{workerId,attempt,dispatchVersion}`，返回 claimed/ack、运行版本/token/有效秒数、检查点及本人输入 |
 | POST | `/internal/ai/tasks/{id}/progress` | Worker；`{workerId,runVersion,leaseToken,seq,progress,step,delta?}`；幂等保存并续租 |
 | POST | `/internal/ai/tasks/{id}/finish` | Worker；`{workerId,runVersion,leaseToken,status,result?,retryable}`；提交结果或重试计划后 ack=true |
@@ -104,3 +135,7 @@ M2 标签选项：`GET /api/documents/tags?scope=private/public` 和 `GET /api/a
 接口、DTO、幂等规则和 Worker 回调详见 [M3a API](M3A.md#api)。本人接口为 `/api/ai/tasks`、`/api/ai/quota`，管理视图为 `/api/admin/tasks`。创建使用 `Idempotency-Key` 和既有 Cookie/CSRF；新任务 202，重复 200，改内容复用 key 409，额度不足 429。详情返回 `{task,prompt,result,mock:true}`；他人详情包括管理员均 404。管理员分页不返回私人标题/输入/结果。
 
 `/internal/ai/tasks/{id}/start|progress|finish` 只接受独立 `X-Worker-Token`，不使用用户 Cookie，不向前端暴露该凭据。M3a 不提供 `/retry`、`/events` 或用户级配额调整接口；主动使用相同内容新建是新意图、新任务和一次新计次。
+
+M4 结构化 RAG v2：Worker 的索引 finish 数据同时包含 `sections` 和带 `parentId` 的 `chunks`；旧协议不能领取工作。`evidence` 最多接受 64 个候选 ID，去重后最多 48 个父级证据，返回完整页/章节正文与父级页码。任务详情 `modelInfo.retrieval` 返回 `providedDocuments / selectedDocuments / providedSections / providedCharacters / systemReply`，表示实际提供给生成器的覆盖，最终 `citations` 仅保留回答中实际使用且通过权限校验的引用。`mode=SYSTEM` 为仅根据当前已选元数据生成的资料范围提示，不调用外部模型。
+
+Markdown 解析版本 3：索引完成回调需携带 `markdownVersion=3`，`sourceComplete/sourceCharacters/sourceSections` 保存原文完整性校验信息；文档清单的 `indexInfo` 返回相应诊断。任务详情的 `modelInfo.retrieval` 新增 `totalSections/complete`，表示实际发送至生成器的上下文覆盖；Markdown 引用仍定位命中的子节锚点，而正文证据为所属上下文。

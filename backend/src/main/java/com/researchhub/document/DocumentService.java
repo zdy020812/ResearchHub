@@ -30,7 +30,7 @@ public class DocumentService {
   public View detail(User user, long id) {
     Access access = cache.access(id, user);
     return new View(
-        cache.metadata(access), repository.favorite(user.id, id), canEdit(access, user));
+        cache.metadata(access).withIndexStatus(repository.indexState(id,access.revision())), repository.favorite(user.id, id), canEdit(access, user));
   }
 
   public Page list(
@@ -118,6 +118,7 @@ public class DocumentService {
   }
 
   private void changed(long id, long revision) {
+    repository.invalidateIndex(id);
     repository.queueEviction(id, revision);
     // 删除失败保留同事务写入的重试任务；旧版本即使迟到回填也不会被新请求使用。
     TransactionSynchronizationManager.registerSynchronization(

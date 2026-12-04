@@ -1,6 +1,6 @@
 # ResearchHub — AI 科研协作与资源调度平台
 
-当前交付 **M0 + M1 + M2 + M3a + M3b**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及持久任务意图、Outbox、运行租约、有界重试、消费恢复、SSE 回放、Python 模拟 Worker 和任务中心。前后端均连接真实本机服务。真实 AI/检索、GPU 和社区功能尚未实现。
+当前交付 **M0 + M1 + M2 + M3a + M3b + M4**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及可靠任务调度、Python 文档解析、Qdrant 向量检索、真实模型问答、页码引用与管理员多厂商模型 API 配置。前后端均连接真实本机服务。GPU、社区、实验与报告等后续业务尚未实现。
 
 ## 技术与目录
 
@@ -46,7 +46,7 @@ Spring Boot 本身不自动读取任意 `.env`；脚本中的 `source` 才是加
 
 ### 首次数据库迁移
 
-本机 `researchhub` 库已创建，Flyway V1～V8 已成功执行（含资料库与可靠任务调度）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
+本机 `researchhub` 库已创建，Flyway V1～V9 已成功执行（含资料库与可靠任务调度）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root -p -e 'CREATE DATABASE IF NOT EXISTS researchhub DEFAULT CHARACTER SET utf8mb4;'
@@ -185,4 +185,41 @@ PDF 现支持滚轮连续阅读、回车/按钮跳转及实时当前页，工具
 ./scripts/frontend.sh run test:m3b
 ```
 
-自己如何验证正常执行、故障恢复、重连和管理权限，见 [M3b 自行测试指南](docs/M3B_TESTING.md)；架构及恢复边界见 [M3b 交付说明](docs/M3B.md)，实际数据见 [M3B_RESULTS.json](docs/M3B_RESULTS.json)。M3a 文档保留为历史教学版本，当前唯一任务生产者为 Outbox。宿主机运行已经验收，容器部署尚未验收；本次不进入 M4。
+自己如何验证正常执行、故障恢复、重连和管理权限，见 [M3b 自行测试指南](docs/M3B_TESTING.md)；架构及恢复边界见 [M3b 交付说明](docs/M3B.md)，实际数据见 [M3B_RESULTS.json](docs/M3B_RESULTS.json)。M3a 文档保留为历史教学版本，当前唯一任务生产者为 Outbox。宿主机运行已经验收，容器部署尚未验收；该节为 M3b 历史调度说明；当前 M4 在其上继续实现真实文档问答。
+
+
+## M4 真实模型与科研问答
+
+管理员进入 [模型 API 配置](http://127.0.0.1:5174/admin/models)，可以添加多家厂商、多组 API Key，分别选择启用的对话和 Embedding 配置。用户提供的 DeepSeek 已加密保存并启用，模型为 `deepseek-flash`；列表仅显示密钥末四位，编辑留空可保留，切换后新任务使用新配置。
+
+普通用户进入 [AI 科研问答](http://127.0.0.1:5174/chat)，选择自己的或公共资料，建立索引后提问。支持多轮、SSE、PDF 页码/Markdown 章节引用、停止生成、历史恢复和多文档后台分析。真实外部调用前需确认发送所选片段；初版验收使用合成资料；后续质量复验使用用户已选择并要求改进的两篇论文及同一已配置模型，详情见 [RAG 质量报告](docs/RAG_QUALITY.md)。未启用模型时明确显示模拟，不伪装真实生成。
+
+Docling 本地版面/表格解析 + LlamaIndex 句段切分 + Qdrant dense/BM25 混合检索，命中后提供完整页/章节；默认本地多语言 Embedding + Qdrant 持久 local mode，不依赖 Docker 或新增数据库服务；已有 MySQL / Redis DB 6 继续复用。`./scripts/ai.sh setup` 仅准备 Python venv、依赖及本机加密主密钥；当前机器已准备完成。模型权重、向量、原文件和主密钥均不提交 Git。
+
+在独立终端运行（已运行时直接刷新页面，不要重复启动）：
+
+```bash
+./scripts/backend.sh run        # 18080；先等待健康检查 UP
+./scripts/ai.sh run             # 18100；一个进程持有 .data/qdrant
+./scripts/worker.sh run         # M4 Worker 协议 4；可多开 Worker
+./scripts/frontend.sh run dev   # 5174
+```
+
+任务中心的“创建模拟任务”用于演示调度；日常请按“资料库上传 → 建立索引 → AI 科研问答”使用，具体入口、状态和配额见 [工作流说明](docs/M4_TESTING.md#日常工作流与任务中心)。
+
+普通问答默认每天 100 轮，索引与多文档分析使用每天 20 次重型额度；运行继续受 4 / 2 上限约束。模型请求频率与 Token 预算另行保护，已产生的厂商费用不因取消自动退还。
+
+```bash
+./scripts/backend.sh package
+./scripts/ai.sh test
+./scripts/frontend.sh run test:sse
+./scripts/frontend.sh run typecheck
+./scripts/frontend.sh run build
+# build 完成后，四项开发服务在线，再执行：
+./scripts/frontend.sh run test:m4
+./scripts/ai.sh acceptance  # 隔离测试；3 次真实合成资料调用，其余为本地检索与 mock 故障测试
+```
+
+[完整启动与自测步骤](docs/M4_TESTING.md)、[技术实现与边界](docs/M4.md)、[原始验收数据](docs/M4_RESULTS.json)。API Key 加密主密钥 `MODEL_MASTER_KEY` 必须和数据库分开备份；可选远端 Qdrant / Docker 方案尚未运行验收。当前止于 M4，M5 等待指令。
+
+Markdown 原文完整性、层级上下文与全文读取的修复说明和自测见 [Markdown 正文报告](docs/MARKDOWN_RAG_FIX.md)。

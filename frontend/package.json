@@ -16,7 +16,8 @@
     "test:avatar": "node ../tests/browser-avatar.cjs",
     "test:m3a": "node ../tests/browser-m3a.cjs",
     "test:sse": "node --test ../tests/sse.test.cjs",
-    "test:m3b": "node ../tests/browser-m3b.cjs"
+    "test:m3b": "node ../tests/browser-m3b.cjs",
+    "test:m4": "node ../tests/browser-m4.cjs"
   },
   "dependencies": {
     "@ant-design/icons": "5.6.1",

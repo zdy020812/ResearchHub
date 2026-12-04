@@ -13,7 +13,7 @@ public class ResearchHubApplication {
   public static void main(String[] args) {
     boolean command =
         java.util.Arrays.stream(args)
-            .anyMatch(arg -> arg.startsWith("--init-admin=") || arg.equals("--check-mail"));
+            .anyMatch(arg -> arg.startsWith("--init-admin=") || arg.startsWith("--import-model=") || arg.equals("--check-mail"));
     SpringApplication application = new SpringApplication(ResearchHubApplication.class);
     if (command)
       application.setWebApplicationType(org.springframework.boot.WebApplicationType.NONE);

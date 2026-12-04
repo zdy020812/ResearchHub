@@ -26,7 +26,9 @@ public final class Documents {
       String format,
       long sizeBytes,
       Integer pageCount,
-      String indexStatus) {}
+      String indexStatus) {
+    public Metadata withIndexStatus(String value){return new Metadata(id,ownerId,visibility,status,title,authors,publicationYear,description,tags,revision,createdAt,updatedAt,originalName,format,sizeBytes,pageCount,value);}
+  }
 
   public record View(Metadata document, boolean favorite, boolean canEdit) {}
 

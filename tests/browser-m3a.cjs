@@ -154,7 +154,7 @@ const errors = [];
       await page.waitForURL("**/dashboard");
     }
     async function create(page, title, scenario = "SUCCESS", duration = 3) {
-      await page.getByRole("button", { name: /创建任务/ }).click();
+      await page.getByRole("button", { name: /创建模拟任务/ }).click();
       const modal = page.getByRole("dialog", { name: "创建模拟任务" });
       await modal.getByLabel("任务标题", { exact: true }).fill(title);
       await modal
@@ -194,7 +194,7 @@ const errors = [];
     await owner
       .getByRole("heading", { name: "任务中心", exact: true })
       .waitFor();
-    await owner.getByText("模拟服务在线", { exact: true }).waitFor();
+    await owner.getByText("执行服务在线", { exact: true }).waitFor();
     assert.equal(
       (await owner.request.get(base + "/api/admin/tasks")).status(),
       403,

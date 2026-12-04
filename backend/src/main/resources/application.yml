@@ -66,3 +66,8 @@ app:
   ai-retry-seconds: ${AI_RETRY_SECONDS:2}
   ai-slot-wait-seconds: ${AI_SLOT_WAIT_SECONDS:2}
   ai-maintenance-enabled: ${AI_MAINTENANCE_ENABLED:true}
+  model-master-key: ${MODEL_MASTER_KEY:}
+  ai-service-url: ${AI_SERVICE_URL:http://127.0.0.1:18100}
+  ai-daily-chat-limit: ${AI_DAILY_CHAT_LIMIT:100}
+  ai-context-max-bytes: ${AI_CONTEXT_MAX_BYTES:196608}
+  ai-token-budget: ${AI_TOKEN_BUDGET:500000}

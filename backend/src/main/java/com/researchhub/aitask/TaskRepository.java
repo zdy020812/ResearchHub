@@ -33,7 +33,7 @@ public class TaskRepository {
       time(r,"started_at"),time(r,"finished_at"),r.getString("queue_namespace"),r.getBoolean("admitted"),
       r.getInt("max_attempts"),r.getLong("dispatch_version"),r.getString("lease_token"),instant(r,"lease_until"),
       instant(r,"next_retry_at"),r.getString("last_message_id"),instant(r,"last_dispatched_at"),
-      r.getLong("last_callback_seq"),r.getLong("event_seq"),r.getString("output"));
+      r.getLong("last_callback_seq"),r.getLong("event_seq"),r.getString("output"),r.getString("task_type"),r.getString("work_json"));
   }
   public Task find(String id,boolean lock){return jdbc.query("SELECT * FROM ai_task WHERE id=? AND queue_namespace=?"+(lock?" FOR UPDATE":""),(r,n)->map(r),id,prefix).stream().findFirst().orElse(null);}
   public Task intent(long user,String key){return jdbc.query("SELECT * FROM ai_task WHERE user_id=? AND idempotency_key=? AND queue_namespace=?",(r,n)->map(r),user,key,prefix).stream().findFirst().orElseThrow();}
@@ -46,8 +46,10 @@ public class TaskRepository {
     if(create)jdbc.update("INSERT IGNORE INTO ai_quota_day(user_id,quota_day,daily_limit) VALUES(?,?,?)",user,day,configuredLimit(user,fallback));
     return jdbc.query("SELECT daily_limit FROM ai_quota_day WHERE user_id=? AND quota_day=?",(r,n)->r.getInt(1),user,day).stream().findFirst().orElse(configuredLimit(user,fallback));
   }
-  public int used(long user,LocalDate day){return jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM quota_ledger WHERE user_id=? AND day=? AND quota_type='DAILY_TASK' AND operation='DEBIT'",Integer.class,user,day);}
-  public void debit(String id,long user,LocalDate day){jdbc.update("INSERT IGNORE INTO quota_ledger(task_id,user_id,quota_type,operation,amount,day) VALUES(?,?,'DAILY_TASK','DEBIT',1,?)",id,user,day);}
+  public int used(long user,LocalDate day){return used(user,day,"DAILY_TASK");}
+  public int used(long user,LocalDate day,String type){return jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM quota_ledger WHERE user_id=? AND day=? AND quota_type=? AND operation='DEBIT'",Integer.class,user,day,type);}
+  public void debit(String id,long user,LocalDate day){debit(id,user,day,"DAILY_TASK");}
+  public void debit(String id,long user,LocalDate day,String type){jdbc.update("INSERT IGNORE INTO quota_ledger(task_id,user_id,quota_type,operation,amount,day) VALUES(?,?,?,'DEBIT',1,?)",id,user,type,day);}
   public void audit(Long actor,String action,String id,String requestId){jdbc.update("INSERT INTO audit_log(actor_id,action,task_id,request_id) VALUES(?,?,?,?)",actor,action,id,requestId);}
   public void enqueue(Task task){outbox(task,"TASK",0);}
   private void outbox(Task task,String kind,long seq){jdbc.update("INSERT INTO ai_outbox(id,namespace,task_id,kind,attempt,dispatch_version,event_seq,next_retry_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)",UUID.randomUUID().toString(),prefix,task.id(),kind,task.attempt(),task.dispatchVersion(),seq,ts(now()),ts(now()));}

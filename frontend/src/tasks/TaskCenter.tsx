@@ -191,7 +191,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
               icon={<PlusOutlined />}
               onClick={() => create()}
             >
-              创建任务
+              创建模拟任务
             </Button>
           )}
         </Space>
@@ -200,11 +200,11 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
         type="info"
         showIcon
         icon={<ExperimentOutlined />}
-        message="当前为本地模拟执行"
+        message="后台任务与恢复"
         description={
           admin
             ? "运维视图仅展示任务运行元数据，私人标题、输入和结果仅本人可见。"
-            : "模拟任务用于体验排队、进度、失败和取消，不调用真实模型，不产生模型费用。"
+            : "上传文档后，在资料库或 AI 科研问答中建立索引；本页查看进度、失败原因和已保存的分析结果。“创建模拟任务”只演示排队、重试与取消，不会调用对话模型。"
         }
         style={{ marginBottom: 20 }}
       />
@@ -259,10 +259,10 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           {online === undefined
             ? loading
               ? "正在检查模拟服务"
-              : "模拟服务状态未知"
+              : "执行服务状态未知"
             : online
-              ? "模拟服务在线"
-              : "模拟服务离线"}
+              ? "执行服务在线"
+              : "执行服务离线"}
         </Tag>
         <Text type="secondary">共 {total} 项</Text>
       </div>
@@ -298,7 +298,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
                 description={
                   status
                     ? "没有此状态的任务"
-                    : "还没有任务，创建第一项模拟任务吧"
+                    : "还没有任务，可先到资料库上传文档并建立索引"
                 }
               />
             ),

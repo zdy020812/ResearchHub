@@ -15,10 +15,11 @@ import org.springframework.stereotype.Repository;
 public class DocumentRepository {
   private final JdbcTemplate jdbc;
   private final ObjectMapper json;
+  private final com.researchhub.ai.ModelService models;
 
-  public DocumentRepository(JdbcTemplate jdbc, ObjectMapper json) {
+  public DocumentRepository(JdbcTemplate jdbc, ObjectMapper json,com.researchhub.ai.ModelService models) {
     this.jdbc = jdbc;
-    this.json = json;
+    this.json = json;this.models=models;
   }
 
   public Access access(long id) {
@@ -69,10 +70,29 @@ public class DocumentRepository {
           r.getString("format"),
           r.getLong("size_bytes"),
           (Integer) r.getObject("page_count"),
-          "NOT_INDEXED");
+          indexState(r.getLong("id"),r.getLong("revision")));
     } catch (java.io.IOException e) {
       throw new IllegalStateException("Invalid document tags", e);
     }
+  }
+
+  public String indexState(long id,long revision){
+    var rows=jdbc.queryForList("SELECT i.state,i.revision,i.embedding_json,t.status,v.format FROM document_index i JOIN ai_task t ON t.id=i.task_id JOIN document_version v ON v.document_id=i.document_id AND v.version=1 WHERE i.document_id=?",id);
+    if(rows.isEmpty())return "NOT_INDEXED";
+    var row=rows.get(0);if(((Number)row.get("revision")).longValue()!=revision)return "STALE";
+    if(List.of("CREATED","QUEUED","RETRY_WAIT").contains(row.get("status")))return "QUEUED";
+    if(List.of("RUNNING","CANCEL_REQUESTED").contains(row.get("status")))return "INDEXING";
+    if("READY".equals(row.get("state")))try {
+      var saved=json.readValue(row.get("embedding_json").toString(),new TypeReference<Map<String,Object>>(){});
+      if(!Integer.valueOf(2).equals(saved.get("pipelineVersion")))return "STALE";
+      if("MARKDOWN".equals(row.get("format"))&&!Integer.valueOf(3).equals(saved.get("markdownVersion")))return "STALE";
+      if(!models.configuration((String)saved.get("id"),false).get("fingerprint").equals(saved.get("fingerprint")))return "STALE";
+    }catch(Exception e){return "STALE";}
+    return (String)row.get("state");
+  }
+  public void invalidateIndex(long id){
+    jdbc.update("INSERT INTO vector_cleanup(document_id,generation) SELECT document_id,generation FROM document_index WHERE document_id=?",id);
+    jdbc.update("UPDATE document_index SET state='STALE' WHERE document_id=?",id);
   }
 
   public long insert(User owner, String visibility, Edit edit, String hash, FileInfo file) {

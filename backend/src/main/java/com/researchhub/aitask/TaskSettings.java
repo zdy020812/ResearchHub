@@ -8,9 +8,11 @@ import org.springframework.stereotype.Component;
 public class TaskSettings {
   public final int dailyLimit, globalConcurrency, userConcurrency, leaseSeconds, maxAttempts;
   public final int retrySeconds, slotWaitSeconds;
+  public final int dailyChatLimit;
   public final boolean maintenance;
   public final ZoneId zone;
   public TaskSettings(Environment env) {
+    dailyChatLimit=number(env,"daily-chat-limit",100,1,1000);
     dailyLimit=number(env,"daily-task-limit",20,1,1000);
     globalConcurrency=number(env,"global-concurrency",4,1,100);
     userConcurrency=number(env,"user-concurrency",2,1,100);

@@ -116,7 +116,7 @@ const errors=[];
   for(const page of [owner,admin])page.on('pageerror',e=>errors.push(e.message));
   async function login(page,email){await page.goto(base+'/login');await page.getByPlaceholder('name@lab.edu').fill(email);await page.getByPlaceholder('请输入密码',{exact:true}).fill(password);await page.getByRole('button',{name:'进入工作台'}).click();await page.waitForURL('**/dashboard');}
   async function create(title,scenario='正常完成',duration=3){
-    await owner.getByRole('button',{name:/创建任务/}).click();const modal=owner.getByRole('dialog',{name:'创建模拟任务'});
+    await owner.getByRole('button',{name:/创建模拟任务/}).click();const modal=owner.getByRole('dialog',{name:'创建模拟任务'});
     await modal.getByLabel('任务标题',{exact:true}).fill(title);await modal.getByLabel('任务输入',{exact:true}).fill('PRIVATE-M3B-'+suffix);
     await modal.getByLabel('演示时长（秒）',{exact:true}).fill(String(duration));
     if(scenario!=='正常完成'){await modal.getByLabel('模拟场景',{exact:true}).press('ArrowDown');await owner.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByText(scenario,{exact:true}).click();}
@@ -136,7 +136,7 @@ const errors=[];
     // 主动中断真实 Fetch 流；仅离线仿真不保证 Chrome 关闭已建立的连接。
     window.__m3bBreakStream=()=>{for(const reader of readers)reader.abort();readers.clear();};
   });
-  await login(owner,ownerEmail);await owner.goto(base+'/tasks');await owner.getByText('模拟服务在线',{exact:true}).waitFor();
+  await login(owner,ownerEmail);await owner.goto(base+'/tasks');await owner.getByText('执行服务在线',{exact:true}).waitFor();
   let creates=0,cancels=0;const streams=[];
   owner.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/ai/tasks'))creates++;if(r.method()==='POST'&&r.url().endsWith('/cancel'))cancels++;if(r.url().endsWith('/events'))streams.push(r.headers()['last-event-id']);});
   const first=await create('断线恢复进度演示','正常完成',8);

@@ -160,7 +160,8 @@ function pageAt(layouts: Layout[], y: number) {
   return low;
 }
 
-export default function PdfReader({ id }: { id: number }) {
+export default function PdfReader({ id, initialPage }: { id: number; initialPage?: number }) {
+  const initialJump = useRef<string>();
   const scroll = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<pdfjs.PDFDocumentProxy>(),
     [sizes, setSizes] = useState<Size[]>([]),
@@ -215,8 +216,8 @@ export default function PdfReader({ id }: { id: number }) {
           setPdf(document);
         }
       })
-      .catch(() => {
-        if (active) setError("PDF 加载失败，请关闭后重试");
+      .catch((error: Error) => {
+        if (active) { if (import.meta.env.DEV) console.warn("PDF 预览加载失败", error.name, error.message); setError("PDF 加载失败，请关闭后重试"); }
       });
     return () => {
       active = false;
@@ -343,6 +344,12 @@ export default function PdfReader({ id }: { id: number }) {
     });
     measureVisible();
   }
+  useEffect(() => {
+    const key = `${id}:${initialPage}`;
+    if (!initialPage || !layouts.length || initialJump.current === key) return;
+    initialJump.current = key;
+    jump(initialPage);
+  }, [id, initialPage, layouts]);
   function jumpDraft() {
     jump(
       typeof draft.current === "string" && draft.current.trim() !== ""

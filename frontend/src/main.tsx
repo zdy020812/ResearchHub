@@ -35,6 +35,8 @@ import {
   TeamOutlined,
   UserOutlined,
   ExperimentOutlined,
+  MessageOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
@@ -44,6 +46,8 @@ import UserAvatar from "./profile/UserAvatar";
 import AvatarEditor from "./profile/AvatarEditor";
 const Library = lazy(() => import("./library/Library"));
 const TaskCenter = lazy(() => import("./tasks/TaskCenter"));
+const Chat = lazy(() => import("./ai/Chat"));
+const ModelManagement = lazy(() => import("./ai/ModelManagement"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
 function App() {
@@ -128,6 +132,7 @@ function App() {
                       icon: <BookOutlined />,
                       label: <Link to="/library">资料库</Link>,
                     },
+                    { key: "/chat", icon: <MessageOutlined />, label: <Link to="/chat">AI 科研问答</Link> },
                     {
                       key: "/tasks",
                       icon: <ExperimentOutlined />,
@@ -152,6 +157,7 @@ function App() {
                             icon: <ExperimentOutlined />,
                             label: <Link to="/admin/tasks">任务运维</Link>,
                           },
+                          { key: "/admin/models", icon: <ApiOutlined />, label: <Link to="/admin/models">模型 API 配置</Link> },
                           {
                             key: "/admin/users",
                             icon: <TeamOutlined />,
@@ -194,10 +200,12 @@ function App() {
                   <Link to="/profile">个人信息</Link>
                   <Link to="/library">资料库</Link>
                   <Link to="/tasks">任务中心</Link>
+                  <Link to="/chat">AI 问答</Link>
                   {user.role === "ADMIN" && (
                     <>
                       <Link to="/admin/tasks">任务运维</Link>
                       <Link to="/admin/users">用户管理</Link>
+                      <Link to="/admin/models">模型配置</Link>
                     </>
                   )}
                 </nav>
@@ -220,6 +228,8 @@ function App() {
                         />
                       }
                     />
+                    <Route path="chat" element={<Suspense fallback={<Spin />}><Chat /></Suspense>} />
+                    <Route path="admin/models" element={user.role === "ADMIN" ? <Suspense fallback={<Spin />}><ModelManagement /></Suspense> : <Result status="403" title="无管理权限" />} />
                     <Route
                       path="tasks"
                       element={

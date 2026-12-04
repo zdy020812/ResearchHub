@@ -16,7 +16,7 @@ export type Metadata = {
   format: "PDF" | "MARKDOWN";
   sizeBytes: number;
   pageCount: number | null;
-  indexStatus: "NOT_INDEXED";
+  indexStatus: "NOT_INDEXED" | "QUEUED" | "INDEXING" | "READY" | "FAILED" | "CANCELLED" | "STALE";
 };
 export type DocumentView = {
   document: Metadata;

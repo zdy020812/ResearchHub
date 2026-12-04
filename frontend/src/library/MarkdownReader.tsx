@@ -12,7 +12,8 @@ const headingSelector = [1, 2, 3, 4, 5, 6]
   .map((level) => `h${level}[data-markdown-anchor]`)
   .join(",");
 
-export default function MarkdownReader({ id }: { id: number }) {
+export default function MarkdownReader({ id, initialAnchor }: { id: number; initialAnchor?: string }) {
+  const initialJump = useRef<string>();
   const article = useRef<HTMLElement>(null);
   const toc = useRef<HTMLElement>(null);
   const mobileToc = useRef<HTMLElement>(null);
@@ -312,6 +313,11 @@ export default function MarkdownReader({ id }: { id: number }) {
     scrollTo(destination);
   }
 
+  useEffect(() => {
+    if (busy || !initialAnchor || initialJump.current === `${id}:${initialAnchor}` || !headings.length) return;
+    const destination = Array.from(article.current?.querySelectorAll<HTMLElement>("[id]") ?? []).find(element => element.dataset.markdownAnchor === initialAnchor || element.id === initialAnchor);
+    if (destination) { initialJump.current = `${id}:${initialAnchor}`; requestAnimationFrame(() => scrollTo(destination)); }
+  }, [id, initialAnchor, busy, headings, scrollTo]);
   const baseLevel = headings.length
     ? headings.reduce((minimum, heading) => Math.min(minimum, heading.level), 6)
     : 1;

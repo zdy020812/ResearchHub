@@ -1,0 +1,11 @@
+# 可选的独立 Qdrant 服务示例。本机默认使用持久 local mode，不运行此文件。
+# 本配置没有 MySQL/Redis，不能代替已有项目数据库。
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.16.2
+    ports:
+      - '127.0.0.1:16333:6333'
+    volumes:
+      - researchhub-vectors:/qdrant/storage
+volumes:
+  researchhub-vectors:

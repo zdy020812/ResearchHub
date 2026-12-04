@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-04",
+  "documentId": 90,
+  "sourceSha256Unchanged": true,
+  "index": {
+    "sections": 22,
+    "characters": 78355,
+    "sourceComplete": true,
+    "sourceSections": 190,
+    "markdownVersion": 3,
+    "pipelineVersion": 2,
+    "sourceCharacters": 77689
+  },
+  "chunkCount": 262,
+  "before": {
+    "taskId": "83b15160-a6cf-4e54-b8b2-4080b99ccf4a",
+    "providedSections": 8,
+    "providedCharacters": 184,
+    "problem": "Retrieved isolated unanswered headings, no actual answer bodies"
+  },
+  "realGenerationCalls": 4,
+  "reportedTokens": 165674,
+  "verification": [
+    {
+      "taskId": "f45254c9-97b3-46ab-9ac2-9cd06affba32",
+      "question": "请你告诉我这个真实面筋在讲什么内容",
+      "coverage": {
+        "complete": true,
+        "systemReply": false,
+        "totalSections": 22,
+        "providedSections": 22,
+        "providedDocuments": 1,
+        "selectedDocuments": 1,
+        "providedCharacters": 78355
+      },
+      "inputTokens": 40028,
+      "outputTokens": 1893
+    },
+    {
+      "taskId": "8d51d750-af3e-437b-a306-b76172e850aa",
+      "question": "按照文档里的解答，Vue 和 React 的父子、兄弟和跨层组件分别如何通信？请引用正文。",
+      "coverage": {
+        "complete": true,
+        "systemReply": false,
+        "totalSections": 22,
+        "providedSections": 22,
+        "providedDocuments": 1,
+        "selectedDocuments": 1,
+        "providedCharacters": 78355
+      },
+      "inputTokens": 40702,
+      "outputTokens": 793
+    },
+    {
+      "taskId": "1abfb6bb-108a-4659-abd5-6de49037e2e4",
+      "question": "文档中给出了哪些具体的自我介绍答案？请区分只列题目的部分与已有解答，不要替原文编写。",
+      "coverage": {
+        "complete": true,
+        "systemReply": false,
+        "totalSections": 22,
+        "providedSections": 22,
+        "providedDocuments": 1,
+        "selectedDocuments": 1,
+        "providedCharacters": 78355
+      },
+      "inputTokens": 41354,
+      "outputTokens": 415
+    },
+    {
+      "taskId": "969bf078-3169-4f94-aadb-dcaf1195e098",
+      "question": "请你告诉我这个真实面筋在讲什么内容",
+      "coverage": {
+        "complete": true,
+        "systemReply": false,
+        "totalSections": 22,
+        "providedSections": 22,
+        "providedDocuments": 1,
+        "selectedDocuments": 1,
+        "providedCharacters": 78355
+      },
+      "inputTokens": 39985,
+      "outputTokens": 504
+    }
+  ],
+  "finalConversation": "Markdown 阅读复验",
+  "checks": [
+    "Original Markdown SHA256 matches stored upload hash",
+    "Exact user summary question now receives full text and summarizes actual technical topics",
+    "Component communication follows original prose and cites exact question anchor",
+    "Unanswered self-introduction headings remain unanswered; adjacent answers not invented",
+    "Final generic prompt removes paper-specific framing"
+  ],
+  "regression": {
+    "java": 76,
+    "python": 30,
+    "sse": 6,
+    "pdfDevelopmentQuestions": 30,
+    "pdfHitAt3": 26,
+    "pdfHitAt8": 30
+  },
+  "scope": "Single real user Markdown and three question types; not a universal answer-accuracy guarantee"
+}

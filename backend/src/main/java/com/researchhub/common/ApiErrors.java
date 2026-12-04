@@ -70,10 +70,11 @@ public class ApiErrors {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<?> unexpected(Exception e, HttpServletRequest request) {
+    Throwable cause=e;for(int depth=0;depth<12&&cause.getCause()!=null&&cause.getCause()!=cause;depth++)cause=cause.getCause();
     log.error(
-        "Request failed requestId={} type={}",
+        "Request failed requestId={} type={} cause={}",
         request.getAttribute("requestId"),
-        e.getClass().getSimpleName());
+        e.getClass().getSimpleName(),cause.getClass().getSimpleName());
     return error(500, "INTERNAL_ERROR", "服务暂不可用，请稍后再试", request);
   }
 }

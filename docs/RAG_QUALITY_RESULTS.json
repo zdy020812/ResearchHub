@@ -1,0 +1,733 @@
+{
+  "date": "2026-12-04",
+  "pipelineVersion": 2,
+  "evaluationType": "development-set target-page retrieval, 30 manually annotated questions over the two selected papers; not independent answer-quality evaluation",
+  "questions": 30,
+  "hitAt3": 26,
+  "hitAt8": 30,
+  "neuralReranker": false,
+  "cases": [
+    {
+      "documentId": 89,
+      "question": "FastFocus 的全局候选是如何生成的？",
+      "expectedPages": [
+        4
+      ],
+      "retrievedPages": [
+        2,
+        7,
+        3,
+        4,
+        6,
+        5,
+        1,
+        9
+      ],
+      "hitAt3": false,
+      "hitAt8": true,
+      "seconds": 0.122
+    },
+    {
+      "documentId": 89,
+      "question": "Global Proposal Module 如何利用低分辨率全局图像？",
+      "expectedPages": [
+        4
+      ],
+      "retrievedPages": [
+        6,
+        4,
+        2,
+        1,
+        7,
+        3,
+        5,
+        9
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.061
+    },
+    {
+      "documentId": 89,
+      "question": "Recursive Pairwise Verification 如何比较候选？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "hitAt3": false,
+      "hitAt8": true,
+      "seconds": 0.05
+    },
+    {
+      "documentId": 89,
+      "question": "High-Fidelity Cropping 如何恢复高分辨率细节？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        7,
+        5,
+        1,
+        2,
+        4,
+        6,
+        3,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.05
+    },
+    {
+      "documentId": 89,
+      "question": "FastFocus 如何把局部坐标投影回全局？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        2,
+        3,
+        7,
+        1,
+        4,
+        6,
+        5,
+        8
+      ],
+      "hitAt3": false,
+      "hitAt8": true,
+      "seconds": 0.047
+    },
+    {
+      "documentId": 89,
+      "question": "UI-Venus-Ground-7B 加入 FastFocus 后 ScreenSpot-Pro Avg 从多少变到多少？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        6,
+        7,
+        5,
+        3,
+        2,
+        1,
+        9,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.053
+    },
+    {
+      "documentId": 89,
+      "question": "UI-TARS-1.5-7B 使用 FastFocus 的 ScreenSpot-Pro 准确率是多少？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        6,
+        2,
+        5,
+        1,
+        7,
+        3,
+        9,
+        4
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.058
+    },
+    {
+      "documentId": 89,
+      "question": "UGround-V1-7B 加 FastFocus 的 ScreenSpot-Pro 平均成绩是多少？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        6,
+        2,
+        5,
+        1,
+        7,
+        3,
+        4,
+        9
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.066
+    },
+    {
+      "documentId": 89,
+      "question": "FastFocus ScreenSpot V2 Table 2 的平均结果是多少？",
+      "expectedPages": [
+        6
+      ],
+      "retrievedPages": [
+        6,
+        5,
+        2,
+        3,
+        7,
+        1,
+        4,
+        9
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.056
+    },
+    {
+      "documentId": 89,
+      "question": "FastFocus 在不同 resolution priors 下表现如何？",
+      "expectedPages": [
+        6
+      ],
+      "retrievedPages": [
+        3,
+        2,
+        7,
+        6,
+        1,
+        4,
+        5,
+        8
+      ],
+      "hitAt3": false,
+      "hitAt8": true,
+      "seconds": 0.046
+    },
+    {
+      "documentId": 89,
+      "question": "Table 3 ablation 中 Global Only 和 Full FastFocus 的差别是多少？",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        7,
+        3,
+        6,
+        2,
+        4,
+        5,
+        1,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.053
+    },
+    {
+      "documentId": 89,
+      "question": "移除并行 verification 模块会怎样？ablation",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        7,
+        6,
+        4,
+        5,
+        2,
+        3,
+        8,
+        1
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.051
+    },
+    {
+      "documentId": 89,
+      "question": "论文的实验评测使用哪些 datasets 和 baselines？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        6,
+        7,
+        5,
+        1,
+        3,
+        2,
+        9,
+        4
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.046
+    },
+    {
+      "documentId": 89,
+      "question": "FastFocus 的大脑双路径 biological plausibility 是什么？",
+      "expectedPages": [
+        4
+      ],
+      "retrievedPages": [
+        4,
+        2,
+        7,
+        3,
+        6,
+        1,
+        9,
+        5
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.047
+    },
+    {
+      "documentId": 89,
+      "question": "论文的 limitations 和 conclusions 是什么？",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        7,
+        8,
+        6,
+        3,
+        4,
+        9,
+        5,
+        2
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.043
+    },
+    {
+      "documentId": 405,
+      "question": "Lightweight Query-Guided Saliency Scorer 怎样实现？",
+      "expectedPages": [
+        4
+      ],
+      "retrievedPages": [
+        4,
+        3,
+        2,
+        12,
+        5,
+        9,
+        10,
+        11
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.053
+    },
+    {
+      "documentId": 405,
+      "question": "POSPAD 如何保持被删除视觉 token 的位置连续性？",
+      "expectedPages": [
+        4
+      ],
+      "retrievedPages": [
+        5,
+        10,
+        4,
+        11,
+        1,
+        8,
+        3,
+        2
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.059
+    },
+    {
+      "documentId": 405,
+      "question": "Building Bounding-Box Saliency Score 和 UI-Graph Saliency Score",
+      "expectedPages": [
+        3
+      ],
+      "retrievedPages": [
+        3,
+        4,
+        2,
+        1,
+        11,
+        8,
+        9,
+        5
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.066
+    },
+    {
+      "documentId": 405,
+      "question": "Coordinate-free UI Grounding with Selected Patches 如何工作？",
+      "expectedPages": [
+        5
+      ],
+      "retrievedPages": [
+        1,
+        5,
+        2,
+        4,
+        8,
+        3,
+        12,
+        11
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.057
+    },
+    {
+      "documentId": 405,
+      "question": "FOCUSUI 7B r100% 和 r30% 的 ScreenSpot-Pro Avg 是多少？",
+      "expectedPages": [
+        6
+      ],
+      "retrievedPages": [
+        11,
+        7,
+        6,
+        9,
+        10,
+        1,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.062
+    },
+    {
+      "documentId": 405,
+      "question": "FOCUSUI 3B r50% 的 ScreenSpot V2 Avg 是多少？",
+      "expectedPages": [
+        6
+      ],
+      "retrievedPages": [
+        11,
+        7,
+        6,
+        9,
+        10
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.068
+    },
+    {
+      "documentId": 405,
+      "question": "FOCUSUI-7B retention 30% latency speedup memory efficiency",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        7,
+        1,
+        11,
+        9,
+        2,
+        6,
+        8,
+        10
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.07
+    },
+    {
+      "documentId": 405,
+      "question": "7B 30% 保留率推理耗时、加速倍数和显存是多少？",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        9,
+        7,
+        6,
+        10,
+        1,
+        11,
+        8,
+        2
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.073
+    },
+    {
+      "documentId": 405,
+      "question": "Qwen3-VL-2B 30% retention latency and memory",
+      "expectedPages": [
+        7
+      ],
+      "retrievedPages": [
+        7,
+        5,
+        6,
+        2,
+        11,
+        10,
+        9,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.059
+    },
+    {
+      "documentId": 405,
+      "question": "FOCUSUI 使用的训练数据来源是什么？",
+      "expectedPages": [
+        9
+      ],
+      "retrievedPages": [
+        9,
+        2,
+        1,
+        4,
+        7,
+        5,
+        10,
+        14
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.059
+    },
+    {
+      "documentId": 405,
+      "question": "Training Details 的训练流程与超参数",
+      "expectedPages": [
+        9
+      ],
+      "retrievedPages": [
+        9,
+        4,
+        5,
+        2,
+        3,
+        14,
+        1,
+        6
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.057
+    },
+    {
+      "documentId": 405,
+      "question": "Patch Recall@K% 的结果是什么？",
+      "expectedPages": [
+        10
+      ],
+      "retrievedPages": [
+        10,
+        8,
+        11,
+        5,
+        4,
+        3,
+        6,
+        2
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.053
+    },
+    {
+      "documentId": 405,
+      "question": "Analysis of POSPAD 位置敏感性消融",
+      "expectedPages": [
+        10
+      ],
+      "retrievedPages": [
+        10,
+        4,
+        5,
+        11,
+        2,
+        3,
+        1,
+        8
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.061
+    },
+    {
+      "documentId": 405,
+      "question": "Detailed Performance vs. Retention Ratio 的取舍",
+      "expectedPages": [
+        11
+      ],
+      "retrievedPages": [
+        7,
+        11,
+        8,
+        9,
+        10,
+        4,
+        6,
+        5
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.056
+    },
+    {
+      "documentId": 405,
+      "question": "模型的 Prompt Templates 是什么？",
+      "expectedPages": [
+        11
+      ],
+      "retrievedPages": [
+        10,
+        2,
+        11,
+        7,
+        6,
+        4,
+        12,
+        5
+      ],
+      "hitAt3": true,
+      "hitAt8": true,
+      "seconds": 0.056
+    }
+  ],
+  "indexing": [
+    {
+      "document_id": 89,
+      "state": "READY",
+      "chunk_count": 44,
+      "diagnostics_json": "{\"sections\": 9, \"characters\": 47741, \"pipelineVersion\": 2}"
+    },
+    {
+      "document_id": 405,
+      "state": "READY",
+      "chunk_count": 59,
+      "diagnostics_json": "{\"sections\": 14, \"characters\": 58122, \"pipelineVersion\": 2}"
+    }
+  ],
+  "realAnswerEvaluation": {
+    "provider": "DEEPSEEK",
+    "model": "deepseek-flash",
+    "realGenerationCalls": 6,
+    "systemRepliesWithoutLlm": 1,
+    "usageTokens": 118665,
+    "comparison": {
+      "taskId": "df8e4667-7089-4065-9dd3-5704d427a9bf",
+      "coverage": {
+        "systemReply": false,
+        "providedSections": 23,
+        "providedDocuments": 2,
+        "selectedDocuments": 2,
+        "providedCharacters": 105863
+      },
+      "citedPages": [
+        {
+          "documentId": 89,
+          "page": 1
+        },
+        {
+          "documentId": 405,
+          "page": 1
+        },
+        {
+          "documentId": 89,
+          "page": 2
+        },
+        {
+          "documentId": 405,
+          "page": 2
+        },
+        {
+          "documentId": 89,
+          "page": 3
+        },
+        {
+          "documentId": 405,
+          "page": 3
+        },
+        {
+          "documentId": 89,
+          "page": 4
+        },
+        {
+          "documentId": 405,
+          "page": 4
+        },
+        {
+          "documentId": 89,
+          "page": 5
+        },
+        {
+          "documentId": 405,
+          "page": 5
+        },
+        {
+          "documentId": 89,
+          "page": 6
+        },
+        {
+          "documentId": 405,
+          "page": 6
+        },
+        {
+          "documentId": 89,
+          "page": 7
+        },
+        {
+          "documentId": 405,
+          "page": 7
+        },
+        {
+          "documentId": 405,
+          "page": 8
+        },
+        {
+          "documentId": 405,
+          "page": 9
+        },
+        {
+          "documentId": 405,
+          "page": 10
+        },
+        {
+          "documentId": 405,
+          "page": 11
+        }
+      ],
+      "verified": "Both papers methods and main experiment tables; model/baseline conditions and efficiency recovered. Not a full claim-level correctness score."
+    },
+    "finalOverview": {
+      "taskId": "d3db22fb-03d8-469d-9c5e-e459461537b5",
+      "coverage": {
+        "systemReply": false,
+        "providedSections": 14,
+        "providedDocuments": 1,
+        "selectedDocuments": 1,
+        "providedCharacters": 58122
+      }
+    },
+    "finalFollowup": {
+      "taskId": "c95b70a3-efd9-42c0-b84b-c6c5e330e2e0",
+      "verified": "7B, retention 30%, 1.22 s, 1.44x, 45.1; 3.2 percentage points vs 6.6% relative decline, original PDF page 7 checked"
+    },
+    "missingAnswer": {
+      "taskId": "d165424d-bddf-473e-9aca-bc7b30ece1c3",
+      "verified": "No invented carbon-emissions figure; explicitly says not found in current evidence"
+    },
+    "observedInitialError": "An auxiliary statement confused 7.3% relative decline with percentage points. Generic calculation instructions were added and overview/followup rerun; no guarantee of universal correctness."
+  }
+}

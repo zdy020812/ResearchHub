@@ -1,0 +1,441 @@
+{
+  "phase": "M4",
+  "testType": "synthetic-only-real-rag",
+  "startedAt": "2026-12-04T07:08:24.219341+00:00",
+  "realChatCalls": 3,
+  "embedding": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "qdrant": "local-persistent",
+  "model": "deepseek-flash",
+  "provider": "DEEPSEEK",
+  "firstAnswerSeconds": 2.806,
+  "verifiedPdfPage": 2,
+  "retrievalEvaluation": {
+    "questions": 30,
+    "recallAt5": 1.0,
+    "cases": [
+      {
+        "question": "How many training samples does the Andromeda study use?",
+        "expectedPage": 1,
+        "expectedSamples": 1000,
+        "retrievedPages": [
+          1,
+          2,
+          15,
+          17,
+          18
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Auriga study use?",
+        "expectedPage": 2,
+        "expectedSamples": 1137,
+        "retrievedPages": [
+          22,
+          30,
+          2,
+          17,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Bootes study use?",
+        "expectedPage": 3,
+        "expectedSamples": 1274,
+        "retrievedPages": [
+          30,
+          23,
+          19,
+          3,
+          18
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Caelum study use?",
+        "expectedPage": 4,
+        "expectedSamples": 1411,
+        "retrievedPages": [
+          2,
+          10,
+          6,
+          9,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Carina study use?",
+        "expectedPage": 5,
+        "expectedSamples": 1548,
+        "retrievedPages": [
+          30,
+          5,
+          23,
+          3,
+          18
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Cassiopeia study use?",
+        "expectedPage": 6,
+        "expectedSamples": 1685,
+        "retrievedPages": [
+          8,
+          13,
+          6,
+          9,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Centaurus study use?",
+        "expectedPage": 7,
+        "expectedSamples": 1822,
+        "retrievedPages": [
+          8,
+          11,
+          7,
+          10,
+          20
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Cepheus study use?",
+        "expectedPage": 8,
+        "expectedSamples": 1959,
+        "retrievedPages": [
+          8,
+          14,
+          7,
+          6,
+          9
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Cetus study use?",
+        "expectedPage": 9,
+        "expectedSamples": 2096,
+        "retrievedPages": [
+          8,
+          13,
+          6,
+          9,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Columba study use?",
+        "expectedPage": 10,
+        "expectedSamples": 2233,
+        "retrievedPages": [
+          30,
+          11,
+          10,
+          15,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Corvus study use?",
+        "expectedPage": 11,
+        "expectedSamples": 2370,
+        "retrievedPages": [
+          30,
+          2,
+          11,
+          10,
+          6
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Crater study use?",
+        "expectedPage": 12,
+        "expectedSamples": 2507,
+        "retrievedPages": [
+          11,
+          12,
+          13,
+          3,
+          6
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Cygnus study use?",
+        "expectedPage": 13,
+        "expectedSamples": 2644,
+        "retrievedPages": [
+          25,
+          13,
+          3,
+          6,
+          9
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Delphinus study use?",
+        "expectedPage": 14,
+        "expectedSamples": 2781,
+        "retrievedPages": [
+          8,
+          30,
+          14,
+          10,
+          17
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Dorado study use?",
+        "expectedPage": 15,
+        "expectedSamples": 2918,
+        "retrievedPages": [
+          30,
+          10,
+          15,
+          17,
+          6
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Draco study use?",
+        "expectedPage": 16,
+        "expectedSamples": 3055,
+        "retrievedPages": [
+          16,
+          27,
+          11,
+          28,
+          10
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Eridanus study use?",
+        "expectedPage": 17,
+        "expectedSamples": 3192,
+        "retrievedPages": [
+          22,
+          30,
+          2,
+          23,
+          17
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Fornax study use?",
+        "expectedPage": 18,
+        "expectedSamples": 3329,
+        "retrievedPages": [
+          30,
+          13,
+          3,
+          6,
+          18
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Grus study use?",
+        "expectedPage": 19,
+        "expectedSamples": 3466,
+        "retrievedPages": [
+          30,
+          15,
+          19,
+          3,
+          4
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Hercules study use?",
+        "expectedPage": 20,
+        "expectedSamples": 3603,
+        "retrievedPages": [
+          8,
+          30,
+          7,
+          20,
+          17
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Hydra study use?",
+        "expectedPage": 21,
+        "expectedSamples": 3740,
+        "retrievedPages": [
+          22,
+          30,
+          21,
+          15,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Indus study use?",
+        "expectedPage": 22,
+        "expectedSamples": 3877,
+        "retrievedPages": [
+          22,
+          30,
+          2,
+          23,
+          17
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Lacerta study use?",
+        "expectedPage": 23,
+        "expectedSamples": 4014,
+        "retrievedPages": [
+          27,
+          30,
+          23,
+          17,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Leo study use?",
+        "expectedPage": 24,
+        "expectedSamples": 4151,
+        "retrievedPages": [
+          8,
+          30,
+          24,
+          19,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Libra study use?",
+        "expectedPage": 25,
+        "expectedSamples": 4288,
+        "retrievedPages": [
+          30,
+          25,
+          23,
+          26,
+          13
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Lupus study use?",
+        "expectedPage": 26,
+        "expectedSamples": 4425,
+        "retrievedPages": [
+          27,
+          30,
+          25,
+          23,
+          26
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Lyra study use?",
+        "expectedPage": 27,
+        "expectedSamples": 4562,
+        "retrievedPages": [
+          27,
+          30,
+          25,
+          23,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Mensa study use?",
+        "expectedPage": 28,
+        "expectedSamples": 4699,
+        "retrievedPages": [
+          16,
+          30,
+          28,
+          23,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Monoceros study use?",
+        "expectedPage": 29,
+        "expectedSamples": 4836,
+        "retrievedPages": [
+          30,
+          29,
+          11,
+          10,
+          3
+        ],
+        "hitAt5": true
+      },
+      {
+        "question": "How many training samples does the Norma study use?",
+        "expectedPage": 30,
+        "expectedSamples": 4973,
+        "retrievedPages": [
+          27,
+          30,
+          23,
+          15,
+          17
+        ],
+        "hitAt5": true
+      }
+    ],
+    "reranking": "not implemented / not measured",
+    "directLlmBaseline": "not measured; this run measures retrieval and 3 real grounded answers separately"
+  },
+  "ragWorkerRecovery": true,
+  "multiTurn": true,
+  "multiDocumentAnalysis": true,
+  "privateAccessDenied": true,
+  "adminMetadataOnly": true,
+  "sseReplay": true,
+  "revokedSourceHidesHistory": true,
+  "concurrentLimitReused": true,
+  "pendingAtEnd": 0,
+  "finishedAt": "2026-12-04T07:09:04.174156+00:00",
+  "indexingRegression": {
+    "date": "2026-12-04",
+    "case": "FocusUI PDF indexing regression",
+    "pages": 14,
+    "bytes": 2585443,
+    "extractedCharacters": 108758,
+    "previousMaxChunkCharacters": 15726,
+    "newChunkCount": 67,
+    "maxChunkUtf16": 2986,
+    "maxChunkTokens": 420,
+    "coveredPageCount": 14,
+    "taskState": "SUCCEEDED",
+    "indexState": "READY",
+    "attempt": 3,
+    "heavyQuotaBefore": 8,
+    "heavyQuotaAfter": 8,
+    "originalTaskDebitCount": 1,
+    "localVectorRetrievalHits": 8,
+    "externalLlmCalls": 0,
+    "retriesUseFreshVectorGeneration": true
+  }
+}

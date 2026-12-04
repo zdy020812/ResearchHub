@@ -2,6 +2,7 @@ package com.researchhub.aitask;
 
 import static com.researchhub.aitask.Tasks.*;
 import com.researchhub.auth.AuthService;
+import com.researchhub.ai.AiWorkGateway;
 import com.researchhub.common.ApiException;
 import com.researchhub.user.User;
 import jakarta.annotation.PreDestroy;
@@ -18,11 +19,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class TaskEvents {
   private final AuthService auth;private final TaskRepository repo;private final TaskRuntime runtime;
   private final TaskOutbox outbox;private final StringRedisTemplate redis;
+  private final AiWorkGateway work;
   private final Set<Subscription> connections=ConcurrentHashMap.newKeySet();
   private final ScheduledThreadPoolExecutor pool=new ScheduledThreadPoolExecutor(4,r->{Thread t=new Thread(r,"ai-sse");t.setDaemon(true);return t;});
-  public TaskEvents(AuthService auth,TaskRepository repo,TaskRuntime runtime,TaskOutbox outbox,StringRedisTemplate redis){this.auth=auth;this.repo=repo;this.runtime=runtime;this.outbox=outbox;this.redis=redis;pool.setRemoveOnCancelPolicy(true);}
+  public TaskEvents(AuthService auth,TaskRepository repo,TaskRuntime runtime,TaskOutbox outbox,StringRedisTemplate redis,AiWorkGateway work){this.auth=auth;this.repo=repo;this.runtime=runtime;this.outbox=outbox;this.redis=redis;this.work=work;pool.setRemoveOnCancelPolicy(true);}
   public SseEmitter subscribe(User user,String sessionHash,String id,String after){
     Task task=repo.find(id,false);if(task==null||task.userId()!=user.id)throw new ApiException(404,"TASK_NOT_FOUND","任务不存在或无权访问");
+    work.readable(task);
     Long cursor=null;
     if(after!=null&&!after.isBlank())try{
       if(!after.matches("[0-9]{1,18}-0"))throw new IllegalArgumentException();cursor=Long.parseLong(after.split("-")[0]);
@@ -58,7 +61,7 @@ public class TaskEvents {
       if(closed.get())return;
       try{
         if(!auth.streamAuthorized(sessionHash,user,version)){end();return;}
-        Task task=repo.find(id,false);if(task==null||task.userId()!=user){end();return;}
+        Task task=repo.find(id,false);if(task==null||task.userId()!=user||!work.canRead(task)){end();return;}
         if(initial||cursor>task.eventSeq()||task.eventSeq()==0){snapshot(task,initial?"snapshot":"reset");initial=false;}
         else if(cursor<task.eventSeq()){
           var rows=records();
