@@ -1,6 +1,36 @@
-# ResearchHub API（M0 / M1 / M2 / M3a）
+# ResearchHub API（M0 / M1 / M2 / M3a / M3b）
 
 前端同源地址 `http://127.0.0.1:5174`；后端本机端口 18080。成功响应为资源对象，错误统一为 `{code, message, requestId, data}`，同时返回 HTTP 401/403/400/429/503 等真实状态，响应头携带 `X-Request-Id`。
+
+
+## M3b 任务协议（当前版本）
+
+本节覆盖后文 M3a 历史任务协议中的状态和 Worker 参数；登录、用户资料与文档接口保持原约定。
+
+| 方法 | 路径 | 权限 / 行为 |
+| --- | --- | --- |
+| POST | `/api/ai/tasks` | 本人，Idempotency-Key 8–80 位；确认事务成功才 202，重复同意图 200，内容冲突 409，额度耗尽 429；暂不可用 503 时意图可能已持久化 |
+| GET | `/api/ai/tasks/{id}` | 本人；返回 `{task,prompt,result,mock,output,steps,attempts}`；他人/管理员 404 |
+| POST | `/api/ai/tasks/{id}/retry` | 本人，`{runVersion}`；FAILED 且总尝试未耗尽，重复相同版本不重复安排；不再计日额度 |
+| GET | `/api/ai/tasks/{id}/events` | 本人；SSE，Last-Event-ID 或 after 查询参数续接，格式 `123-0`；游标缺口返回 reset 快照 |
+| GET | `/api/admin/ai/runtime` | 管理员；运行/排队/等待/待确认、Outbox、恢复次数、异常消息与 Worker 数，无私人内容 |
+| GET | `/api/admin/ai/quotas` | 管理员；search（邮箱/昵称）、page、size≤50，返回用户额度配置和今日已用 |
+| PATCH | `/api/admin/users/{id}/quota` | 管理员，`{dailyLimit:0..1000, concurrencyLimit:1..100}`；更新今日/未来配置、保留已用并审计 |
+| GET | `/internal/ai/protocol` | Worker 专用凭据，返回 protocol=2 与 leaseSeconds |
+| POST | `/internal/ai/tasks/{id}/start` | Worker；`{workerId,attempt,dispatchVersion}`，返回 claimed/ack、运行版本/token/有效秒数、检查点及本人输入 |
+| POST | `/internal/ai/tasks/{id}/progress` | Worker；`{workerId,runVersion,leaseToken,seq,progress,step,delta?}`；幂等保存并续租 |
+| POST | `/internal/ai/tasks/{id}/finish` | Worker；`{workerId,runVersion,leaseToken,status,result?,retryable}`；提交结果或重试计划后 ack=true |
+| POST | `/internal/ai/messages/dead` | Worker；`{messageId,reason}`，原因仅 INVALID_MESSAGE / MISSING_TASK；持久记录后可 ACK |
+
+原有任务列表、额度查询、Worker 状态、本人取消和管理员取消路径继续使用。状态增加 CREATED（确认中）与 RETRY_WAIT（等待资源/重试），Summary 增加 attempt/maxAttempts/runVersion/nextRetryAt/leaseUntil/admitted/eventSeq。输入 scenario 支持 SUCCESS、FAIL、FAIL_ONCE、RETRY_EXHAUSTION；durationSeconds 仍为 1–30。
+
+SSE 事件为 `snapshot / status / progress / delta / reset`；每帧包含 `task`，delta 另含 text，snapshot/reset 另含持久化 output/result。事件按任务序号递增；客户端先解析完整空行结尾的事件，再按 ID 去重。有限 256 条/7 天 Redis 回放窗口，缺失时快照恢复；初连 snapshot 不重放全部历史。连接限额返回 429，退出/禁用会关闭既有连接。关闭读取不取消任务。
+
+Worker start 返回 claimed=false 时只能依据 ack 决定是否确认，不能自行把运行中任务视作完成。租约过期/旧运行回调可能返回 409 或已经持久关闭的 ack=true，均不再执行后续步骤。业务 API 的写请求仍要求 Cookie、Origin 和 CSRF；内部路径只允许服务凭据，不接受用户 Cookie 替代。
+
+详细行为见 [M3b](M3B.md) 与 [测试指南](M3B_TESTING.md)。
+
+## 基础接口
 
 | 方法 | 路径 | 权限 / 返回 |
 | --- | --- | --- |

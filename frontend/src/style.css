@@ -1176,3 +1176,18 @@ a {
 .profileCard h3 {
   overflow-wrap: anywhere;
 }
+
+.taskRuntimeGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.taskRuntimeGrid strong { display: block; margin-top: 12px; font-size: 26px; color: #20334e; }
+.taskAdministration { margin-bottom: 24px; }
+.taskLiveOutput { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f8fc; border-radius: 10px; padding: 16px; font: inherit; color: #587197; }
+@media (max-width: 700px) {
+  .taskRuntimeGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .taskRuntimeGrid .ant-card-body { padding: 14px; }
+  .taskRuntimeGrid strong { font-size: 21px; }
+}

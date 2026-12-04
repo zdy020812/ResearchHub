@@ -19,12 +19,13 @@ export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH"
 cd "$TASK_ROOT/backend"
 case "${1:-run}" in
   run) exec ./mvnw spring-boot:run ;;
-  test) exec ./mvnw test ;;
-  package) exec ./mvnw package ;;
+  test) shift; exec ./mvnw test "$@" ;;
+  package) shift; exec ./mvnw package "$@" ;;
+  clean-package) shift; exec ./mvnw clean package "$@" ;;
   admin)
     [[ -n "${2:-}" ]] || { echo "Usage: $0 admin email@example.org"; exit 1; }
     ./mvnw -q -DskipTests package
     exec java -jar target/researchhub-backend-0.1.0.jar --spring.main.web-application-type=none "--init-admin=$2"
     ;;
-  *) echo "Usage: $0 [run|test|package|admin EMAIL]"; exit 1 ;;
+  *) echo "Usage: $0 [run|test|package|clean-package|admin EMAIL]"; exit 1 ;;
 esac

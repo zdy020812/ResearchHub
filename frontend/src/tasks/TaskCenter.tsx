@@ -3,7 +3,6 @@ import {
   Alert,
   Button,
   Card,
-  Drawer,
   Empty,
   Form,
   Input,
@@ -12,7 +11,6 @@ import {
   Progress,
   Select,
   Space,
-  Spin,
   Table,
   Tag,
   Typography,
@@ -23,175 +21,21 @@ import {
   ReloadOutlined,
   ExperimentOutlined,
 } from "@ant-design/icons";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { api } from "../api";
 import {
   type TaskStatus,
   type TaskSummary,
-  type TaskDetail,
   type TaskInput,
   type Quota,
   labels,
   colors,
+  taskLabel,
   terminal,
   time,
 } from "./tasks";
+import TaskDetails from "./TaskDetails";
+import TaskAdministration from "./TaskAdministration";
 const { Title, Text, Paragraph } = Typography;
-
-function Details({
-  id,
-  onClose,
-  onCreated,
-  onCancel,
-}: {
-  id: string;
-  onClose: () => void;
-  onCreated: (input: TaskInput) => void;
-  onCancel: (task: TaskSummary) => void;
-}) {
-  const [detail, setDetail] = useState<TaskDetail>(),
-    [error, setError] = useState("");
-  useEffect(() => {
-    let active = true,
-      timer: ReturnType<typeof setTimeout>;
-    async function load() {
-      try {
-        const data = await api<TaskDetail>(`/ai/tasks/${id}`);
-        if (!active) return;
-        setDetail(data);
-        setError("");
-        if (!terminal(data.task.status)) timer = setTimeout(load, 1000);
-      } catch (e) {
-        if (active) {
-          setError((e as Error).message);
-          timer = setTimeout(load, 3000);
-        }
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [id]);
-  const task = detail?.task;
-  return (
-    <Drawer
-      open
-      onClose={onClose}
-      width="min(720px,100vw)"
-      title="任务详情"
-      rootClassName="taskDetailDrawer"
-    >
-      {error && (
-        <Alert
-          type="error"
-          showIcon
-          message={error}
-          style={{ marginBottom: 16 }}
-        />
-      )}
-      {!detail ? (
-        <Spin />
-      ) : (
-        <>
-          <Space>
-            <Tag color="gold">模拟执行</Tag>
-            <Tag color={colors[task!.status]}>{labels[task!.status]}</Tag>
-          </Space>
-          <Title level={3}>{task!.title}</Title>
-          <Text type="secondary" copyable={{ text: id }}>
-            任务编号：{id}
-          </Text>
-          <Progress
-            percent={task!.progress}
-            status={
-              task!.status === "FAILED"
-                ? "exception"
-                : task!.status === "SUCCEEDED"
-                  ? "success"
-                  : "normal"
-            }
-          />
-          <div className="taskTimestamps">
-            <span>受理：{time(task!.createdAt)}</span>
-            <span>开始：{time(task!.startedAt)}</span>
-            <span>结束：{time(task!.finishedAt)}</span>
-          </div>
-          {!terminal(task!.status) && (
-            <Button
-              danger
-              disabled={task!.status === "CANCEL_REQUESTED"}
-              onClick={() => onCancel(task!)}
-            >
-              {task!.status === "CANCEL_REQUESTED" ? "正在取消" : "取消任务"}
-            </Button>
-          )}
-          <section className="taskDetailSection">
-            <Title level={5}>任务输入</Title>
-            <div className="taskPrompt">{detail.prompt}</div>
-          </section>
-          <section className="taskDetailSection">
-            <Title level={5}>执行结果</Title>
-            {task!.status === "SUCCEEDED" ? (
-              <article className="taskResult">
-                <ReactMarkdown
-                  skipHtml
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    img: ({ alt }) => <span>[图片：{alt || "未命名"}]</span>,
-                    a: ({ children, href }) => (
-                      <a href={href} target="_blank" rel="noreferrer noopener">
-                        {children}
-                      </a>
-                    ),
-                  }}
-                >
-                  {detail.result || ""}
-                </ReactMarkdown>
-              </article>
-            ) : task!.status === "FAILED" ? (
-              <Alert
-                type="error"
-                showIcon
-                message="模拟任务执行失败"
-                description="本次选择了模拟失败场景，可使用相同输入重新创建任务。"
-              />
-            ) : task!.status === "CANCELLED" ? (
-              <Alert
-                type="info"
-                showIcon
-                message="任务已取消"
-                description="已停止后续模拟步骤，本次受理仍计入当日次数。"
-              />
-            ) : (
-              <Text type="secondary">
-                {task!.status === "QUEUED"
-                  ? "任务正在等待执行，稍后会在这里显示结果。"
-                  : "任务正在后台执行，结果保存后会自动显示。"}
-              </Text>
-            )}
-          </section>
-          {terminal(task!.status) && (
-            <Button
-              onClick={() =>
-                onCreated({
-                  title: task!.title!,
-                  prompt: detail.prompt,
-                  scenario: task!.scenario!,
-                  durationSeconds: task!.durationSeconds!,
-                })
-              }
-            >
-              用相同内容新建
-            </Button>
-          )}
-        </>
-      )}
-    </Drawer>
-  );
-}
 
 export default function TaskCenter({ admin = false }: { admin?: boolean }) {
   const [rows, setRows] = useState<TaskSummary[]>([]),
@@ -214,7 +58,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
       timer: ReturnType<typeof setTimeout>;
     async function load() {
       if (document.hidden) {
-        timer = setTimeout(load, 2000);
+        timer = setTimeout(load, 4000);
         return;
       }
       const results = await Promise.allSettled([
@@ -241,7 +85,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
         else setError(q.reason.message);
       }
       setLoading(false);
-      timer = setTimeout(load, 2000);
+      timer = setTimeout(load, 4000);
     }
     setLoading(true);
     void load();
@@ -302,7 +146,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
     Modal.confirm({
       title: "取消这项任务？",
       content:
-        "排队任务立即取消，运行任务会停止后续步骤。本次受理仍计入当日任务次数。",
+        task.admitted ? "排队与等待任务会取消，运行任务停止后续步骤。本次受理仍计入当日任务次数。" : "停止本次受理确认，尚未受理的任务不计次数。",
       okText: "确认取消",
       cancelText: "返回",
       okButtonProps: { danger: true },
@@ -382,6 +226,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           </div>
           <Paragraph type="secondary" className="taskQuotaPolicy">
             {quota.policy}，每日 00:00（{quota.timezone}）重置。
+            每用户最多同时运行 {quota.concurrencyLimit} 项。
           </Paragraph>
           {!quota.available && (
             <Alert
@@ -393,6 +238,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           )}
         </>
       )}
+      {admin && <TaskAdministration refresh={refresh} onUpdated={() => setRefresh(value => value + 1)} />}
       <div className="taskToolbar">
         <Select
           aria-label="按任务状态筛选"
@@ -425,7 +271,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           type="warning"
           showIcon
           message="模拟执行服务暂未在线，已受理任务会保持排队"
-          description="本机开发时启动 Worker 即可处理尚未领取的任务，启动方式见项目说明。"
+          description="本机开发时启动 Worker 即可处理尚未领取的任务，启动方式见项目说明；中断的执行会在租约到期后自动恢复。"
           style={{ marginBottom: 16 }}
         />
       )}
@@ -488,8 +334,8 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
               title: "状态",
               dataIndex: "status",
               width: 105,
-              render: (value: TaskStatus) => (
-                <Tag color={colors[value]}>{labels[value]}</Tag>
+              render: (value: TaskStatus, task: TaskSummary) => (
+                <Tag color={colors[value]}>{taskLabel(task)}</Tag>
               ),
             },
             {
@@ -588,10 +434,12 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
               rules={[{ required: true }]}
             >
               <Select
-                style={{ width: 170 }}
+                style={{ width: 190 }}
                 options={[
                   { value: "SUCCESS", label: "正常完成" },
                   { value: "FAIL", label: "模拟失败" },
+                  { value: "FAIL_ONCE", label: "首次失败后恢复" },
+                  { value: "RETRY_EXHAUSTION", label: "重试耗尽演示" },
                 ]}
               />
             </Form.Item>
@@ -604,7 +452,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
             </Form.Item>
           </Space>
           <Text type="secondary">
-            受理后立即计 1 次，失败或取消仍计次。关闭页面不会取消后台任务。
+            受理后计 1 次；同一任务的重试不重复计次，失败/取消不退还。关闭页面不会取消后台任务。
           </Text>
         </Form>
         {submitError && (
@@ -617,7 +465,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
         )}
       </Modal>
       {!admin && selected && (
-        <Details
+        <TaskDetails
           key={selected}
           id={selected}
           onClose={() => setSelected(undefined)}
@@ -626,6 +474,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
             create(input);
           }}
           onCancel={cancel}
+          onUpdated={() => setRefresh(value => value + 1)}
         />
       )}
     </>

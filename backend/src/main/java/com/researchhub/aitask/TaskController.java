@@ -16,10 +16,13 @@ import org.springframework.web.bind.annotation.*;
 public class TaskController {
   private final TaskService tasks;
   private final AuthService auth;
+  private final TaskEvents events;
+  private final TaskDiagnostics diagnostics;
 
-  public TaskController(TaskService tasks, AuthService auth) {
+  public TaskController(TaskService tasks, AuthService auth,TaskEvents events,TaskDiagnostics diagnostics) {
     this.tasks = tasks;
     this.auth = auth;
+    this.events=events;this.diagnostics=diagnostics;
   }
 
   String requestId(HttpServletRequest request) {
@@ -53,6 +56,20 @@ public class TaskController {
   public Summary cancel(HttpServletRequest request, @PathVariable String id) {
     return tasks.cancel(auth.current(request), id, requestId(request));
   }
+  @PostMapping("/api/ai/tasks/{id}/retry")
+  public Summary retry(HttpServletRequest request,@PathVariable String id,@Valid @RequestBody RetryBody body){return tasks.retry(auth.current(request),id,body,requestId(request));}
+  @GetMapping(value="/api/ai/tasks/{id}/events",produces="text/event-stream;charset=UTF-8")
+  public ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.SseEmitter> events(HttpServletRequest request,@PathVariable String id,
+      @RequestHeader(value="Last-Event-ID",required=false)String last,@RequestParam(required=false)String after){
+    var emitter=events.subscribe(auth.current(request),AuthService.hash(AuthService.cookieValue(request,"rh_session")),id,last==null?after:last);
+    return ResponseEntity.ok().header("Cache-Control","no-store").header("X-Accel-Buffering","no").body(emitter);
+  }
+  @GetMapping("/api/admin/ai/runtime")
+  public Map<String,Object> runtime(HttpServletRequest request){auth.admin(request);return diagnostics.snapshot();}
+  @GetMapping("/api/admin/ai/quotas")
+  public Map<String,Object> quotas(HttpServletRequest request,@RequestParam(defaultValue="")@Size(max=100)String search,@RequestParam(defaultValue="1")@Min(1)int page,@RequestParam(defaultValue="20")@Min(1)@Max(50)int size){auth.admin(request);return diagnostics.users(search,page,size);}
+  @PatchMapping("/api/admin/users/{id}/quota")
+  public Quota quota(HttpServletRequest request,@PathVariable long id,@Valid @RequestBody QuotaBody body){return tasks.editQuota(auth.admin(request),id,body,requestId(request));}
 
   @GetMapping("/api/ai/quota")
   public Quota quota(HttpServletRequest request) {
@@ -93,4 +110,8 @@ public class TaskController {
   public Callback finish(@PathVariable String id, @Valid @RequestBody FinishBody body) {
     return tasks.finish(id, body);
   }
+  @PostMapping("/internal/ai/messages/dead")
+  public Map<String,Boolean> dead(@Valid @RequestBody DeadBody body){tasks.dead(body);return Map.of("stored",true);}
+  @GetMapping("/internal/ai/protocol")
+  public Map<String,Object> protocol(){return diagnostics.protocol();}
 }

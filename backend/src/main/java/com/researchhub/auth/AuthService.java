@@ -325,6 +325,15 @@ public class AuthService {
     return user;
   }
 
+  // 长连接不能只在建立时鉴权；退出、禁用、改密或会话过期后及时停止推送。
+  public boolean streamAuthorized(String sessionHash,long userId,long version) {
+    Map<Object,Object> session=redis.opsForHash().entries(prefix+"auth:session:"+sessionHash);
+    if(!Long.toString(userId).equals(session.get("userId"))||!Long.toString(version).equals(session.get("authVersion")))return false;
+    Object issued=session.get("issuedAt");
+    if(issued==null||Instant.now().getEpochSecond()-Long.parseLong(issued.toString())>=7*86400)return false;
+    return jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE id=? AND status=1 AND auth_version=?",Integer.class,userId,version)==1;
+  }
+
   public User admin(HttpServletRequest request) {
     User user = current(request);
     if (user.role != 1) throw new ApiException(403, "FORBIDDEN", "无管理权限");

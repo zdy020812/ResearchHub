@@ -1,6 +1,6 @@
 # ResearchHub — AI 科研协作与资源调度平台
 
-当前交付 **M0 + M1 + M2 + M3a**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及 Lua 配额准入、Stream 队列、Python 模拟 Worker 和任务中心。前后端均连接真实本机服务。真实 AI/检索、M3b 可靠调度、GPU 和社区功能尚未实现。
+当前交付 **M0 + M1 + M2 + M3a + M3b**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及持久任务意图、Outbox、运行租约、有界重试、消费恢复、SSE 回放、Python 模拟 Worker 和任务中心。前后端均连接真实本机服务。真实 AI/检索、GPU 和社区功能尚未实现。
 
 ## 技术与目录
 
@@ -46,7 +46,7 @@ Spring Boot 本身不自动读取任意 `.env`；脚本中的 `source` 才是加
 
 ### 首次数据库迁移
 
-本机 `researchhub` 库已创建，Flyway V1～V5 已成功执行（含文档资料库）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
+本机 `researchhub` 库已创建，Flyway V1～V8 已成功执行（含资料库与可靠任务调度）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root -p -e 'CREATE DATABASE IF NOT EXISTS researchhub DEFAULT CHARACTER SET utf8mb4;'
@@ -161,27 +161,28 @@ PDF 现支持滚轮连续阅读、回车/按钮跳转及实时当前页，工具
 
 卡片描述默认显示两行，只有实际被截断时才显示“查看完整描述”。点击后，电脑端打开右侧详情面板，手机端从底部展开，完整展示标题、作者、标签和保留换行的描述；长内容可在面板内滚动，底部可直接“预览原文”。关闭后保留搜索、标签、收藏筛选和列表位置，卡片不会被撑开。私人文档、公共知识库和公共文档管理均支持。
 
-## M3a 任务中心与模拟 Worker
+## M3b 可靠任务中心与模拟 Worker
 
-打开 [任务中心](http://127.0.0.1:5174/tasks)，管理员另有 [任务运维](http://127.0.0.1:5174/admin/tasks)。M3a 仅模拟执行，输入和结果保存在本机 MySQL，每日默认受理 20 次；重复提交同一意图只受理一次，失败与取消不退还。浏览器关闭后，健康 Worker 仍继续执行，结果可刷新查看。
+打开 [任务中心](http://127.0.0.1:5174/tasks)，管理员另有 [任务运维](http://127.0.0.1:5174/admin/tasks)。本阶段仍只模拟执行；默认每日 20 次、全局同时 4 项、每用户 2 项。受理计次，失败/取消不退还，同任务的最多 3 次尝试不重复计次。详情支持实时进度、断线续接、重试及刷新恢复结果。
 
 ```bash
-./scripts/worker.sh setup       # 首次：独立 venv + 依赖 + 本机 .env 服务凭据；不输出凭据
-./scripts/backend.sh run        # 首次配置凭据后重启后端；等待就绪
-./scripts/frontend.sh run dev   # 第二个终端
-./scripts/worker.sh run         # 第三个终端；默认串行消费，Ctrl+C 完成当前任务后退出
+./scripts/worker.sh setup       # 仅首次：独立 venv 与服务凭据；已有配置直接复用
+./scripts/backend.sh run        # 等后端健康检查 UP
+./scripts/frontend.sh run dev   # 独立终端
+./scripts/worker.sh run         # 独立终端；每进程串行，可多开使用运行槽位
 ```
 
-本机已经配置好 `.env`，直接复用。Worker 自动加载根目录 `.env`，连接 Redis DB 6，并用独立服务凭据回调 Java。`AI_DAILY_TASK_LIMIT` 默认 20，`AI_TIMEZONE` 默认 Asia/Shanghai；当天首次受理固定当日额度，改默认值影响新额度日。
+升级先停止旧 M3a Worker，再启动新版 Java 与 Worker。默认租约 12 秒，Worker 异常退出后按持久计划重试，旧回调不能覆盖新运行；Redis AI 状态丢失时按 MySQL 流水与任务恢复。管理员可调整用户额度与并发，不读取他人的私人内容。
 
 ```bash
-./scripts/backend.sh package
+./scripts/backend.sh clean-package
 ./scripts/worker.sh test
-./scripts/worker.sh acceptance           # 100 并发争 20 次：临时账号/后端/Worker/随机 Key，不扣本人额度
+./scripts/worker.sh acceptance           # 独立测试进程/随机账号前缀，不扣本人额度
+./scripts/frontend.sh run test:sse
 ./scripts/frontend.sh run typecheck
 ./scripts/frontend.sh run build
-# 等 build 完成后，再运行连接开发服务器的浏览器测试
-./scripts/frontend.sh run test:m3a        # 需前后端及主 Worker 已运行；临时账号，不发邮件
+# 等 build 完成后，再测试开发页面；要求前后端和主 Worker 正常运行
+./scripts/frontend.sh run test:m3b
 ```
 
-完整的逐步操作、失败与取消、幂等 Console 示例和排查方法见 [M3a 自行测试指南](docs/M3A_TESTING.md)；架构/API/边界见 [M3a 交付说明](docs/M3A.md)，并发实测数据见 [JSON](docs/M3A_RESULTS.json)。M3a 是单 Redis 教学版；Outbox、运行租约、PEL 自动恢复、自动任务重试、全局并发上限和 SSE 属于 M3b。当前可选容器配置未验收 Python Worker，本阶段以宿主机运行交付。
+自己如何验证正常执行、故障恢复、重连和管理权限，见 [M3b 自行测试指南](docs/M3B_TESTING.md)；架构及恢复边界见 [M3b 交付说明](docs/M3B.md)，实际数据见 [M3B_RESULTS.json](docs/M3B_RESULTS.json)。M3a 文档保留为历史教学版本，当前唯一任务生产者为 Outbox。宿主机运行已经验收，容器部署尚未验收；本次不进入 M4。

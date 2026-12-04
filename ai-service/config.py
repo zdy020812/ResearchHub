@@ -36,7 +36,7 @@ def validate(values):
         raise ValueError("请先执行 ./scripts/worker.sh setup 配置本机服务凭据")
     url = urlparse(values.get("AI_BACKEND_URL", "http://127.0.0.1:18080"))
     if url.scheme not in ("http", "https") or url.hostname not in ("127.0.0.1", "localhost", "::1") or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
-        raise ValueError("M3a Worker 只允许访问本机业务回调地址")
+        raise ValueError("Worker 只允许访问本机业务回调地址")
     return prefix, token, url.geturl().rstrip("/")
 
 

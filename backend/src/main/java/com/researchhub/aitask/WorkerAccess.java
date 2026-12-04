@@ -19,6 +19,7 @@ public class WorkerAccess {
     if (token.length() < 32 || token.startsWith("replace-"))
       throw new ApiException(503, "WORKER_NOT_CONFIGURED", "模拟执行服务尚未配置，请按启动说明配置 Worker");
   }
+  public boolean enabled(){return token.length()>=32&&!token.startsWith("replace-");}
 
   public void require(HttpServletRequest request) {
     configured();

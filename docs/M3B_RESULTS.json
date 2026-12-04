@@ -1,0 +1,50 @@
+{
+  "phase": "M3b",
+  "model": "MOCK",
+  "testType": "functional-reliability",
+  "startedAt": "2026-12-03T21:07:58.419038+00:00",
+  "globalLimit": 4,
+  "userLimit": 2,
+  "workerProcesses": 8,
+  "taskSeconds": 1,
+  "redisDatabase": 6,
+  "burstAccepted": 20,
+  "burstRejected": 80,
+  "durableIntents": 100,
+  "quotaLedger": 20,
+  "burstSeconds": 0.718,
+  "completedMockTasks": 100,
+  "maxObservedGlobal": 4,
+  "maxObservedUser": 2,
+  "parallelRunSeconds": 36.734,
+  "after-read": {
+    "recovered": true,
+    "attempts": 1,
+    "pending": 0
+  },
+  "after-start": {
+    "recovered": true,
+    "attempts": 2,
+    "pending": 0
+  },
+  "after-finish": {
+    "recovered": true,
+    "attempts": 1,
+    "pending": 0
+  },
+  "redisStateLossReconciled": true,
+  "createdAfterDebitRecovered": true,
+  "outboxAfterPublishDeduplicated": true,
+  "automaticRetry": true,
+  "manualRetryIdempotent": true,
+  "retryExhaustionAt": 3,
+  "cancellation": true,
+  "sseResume": true,
+  "privateAccessDenied": true,
+  "adminMetadataOnly": true,
+  "quotaAdjustmentAudited": true,
+  "pendingAtEnd": 0,
+  "redisVersion": "8.10.3",
+  "mysqlVersion": "8.4.13",
+  "finishedAt": "2026-12-03T21:09:31.556204+00:00"
+}

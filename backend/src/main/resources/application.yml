@@ -59,3 +59,10 @@ app:
   ai-worker-token: ${AI_WORKER_TOKEN:}
   ai-daily-task-limit: ${AI_DAILY_TASK_LIMIT:20}
   ai-timezone: ${AI_TIMEZONE:Asia/Shanghai}
+  ai-global-concurrency: ${AI_GLOBAL_CONCURRENCY:4}
+  ai-user-concurrency: ${AI_USER_CONCURRENCY:2}
+  ai-lease-seconds: ${AI_LEASE_SECONDS:12}
+  ai-max-attempts: ${AI_MAX_ATTEMPTS:3}
+  ai-retry-seconds: ${AI_RETRY_SECONDS:2}
+  ai-slot-wait-seconds: ${AI_SLOT_WAIT_SECONDS:2}
+  ai-maintenance-enabled: ${AI_MAINTENANCE_ENABLED:true}

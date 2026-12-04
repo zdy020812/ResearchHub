@@ -27,6 +27,7 @@ public class WebConfig implements WebMvcConfigurer {
               @Override
               public boolean preHandle(
                   HttpServletRequest request, HttpServletResponse response, Object handler) {
+                if(request.getDispatcherType()==jakarta.servlet.DispatcherType.ASYNC)return true;
                 auth.authenticate(request, response);
                 if (request.getRequestURI().startsWith("/api/admin/")) auth.admin(request);
                 return true;

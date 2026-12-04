@@ -1,355 +1,207 @@
 package com.researchhub.aitask;
 
 import static com.researchhub.aitask.Tasks.*;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.researchhub.auth.AuthService;
 import com.researchhub.common.ApiException;
 import com.researchhub.user.User;
 import java.time.*;
 import java.util.*;
 import org.slf4j.*;
-import org.springframework.beans.factory.annotation.*;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.*;
 
 @Service
 public class TaskService {
-  private static final Logger log = LoggerFactory.getLogger(TaskService.class);
-  private final TaskRepository repository;
+  private static final Logger log=LoggerFactory.getLogger(TaskService.class);
+  private final TaskRepository repo;
+  private final TaskRuntime runtime;
+  private final TaskSettings settings;
   private final JdbcTemplate jdbc;
-  private final StringRedisTemplate redis;
-  private final ObjectMapper json;
   private final WorkerAccess workers;
-  private final Clock clock;
-  private final ZoneId zone;
-  private final int defaultLimit;
-  private final String prefix;
-  private final DefaultRedisScript<List> admission = new DefaultRedisScript<>();
-  private final DefaultRedisScript<Long> rollback = new DefaultRedisScript<>();
-
-  public TaskService(
-      TaskRepository repository,
-      JdbcTemplate jdbc,
-      StringRedisTemplate redis,
-      ObjectMapper json,
-      WorkerAccess workers,
-      @Qualifier("aiTaskClock") Clock clock,
-      @Value("${app.redis-prefix}") String prefix,
-      @Value("${app.ai-daily-task-limit:20}") int limit,
-      @Value("${app.ai-timezone:Asia/Shanghai}") String timezone) {
-    this.repository = repository;
-    this.jdbc = jdbc;
-    this.redis = redis;
-    this.json = json;
-    this.workers = workers;
-    this.clock = clock;
-    this.prefix = prefix;
-    this.zone = ZoneId.of(timezone);
-    this.defaultLimit = limit;
-    if (limit < 1 || limit > 1000)
-      throw new IllegalArgumentException("Daily AI task limit must be 1..1000");
-    admission.setLocation(new ClassPathResource("redis/admit_ai_task.lua"));
-    admission.setResultType(List.class);
-    rollback.setLocation(new ClassPathResource("redis/rollback_ai_admission.lua"));
-    rollback.setResultType(Long.class);
+  public TaskService(TaskRepository repo,TaskRuntime runtime,TaskSettings settings,JdbcTemplate jdbc,WorkerAccess workers){this.repo=repo;this.runtime=runtime;this.settings=settings;this.jdbc=jdbc;this.workers=workers;}
+  public String quotaKey(long user,LocalDate day){return runtime.quotaKey(user,day);}
+  public String idemKey(long user,String key){return runtime.idemKey(user,key);}
+  public String stream(){return runtime.stream();}
+  private Input clean(Input input){
+    if(input.title()==null||input.title().isBlank()||input.title().length()>120||input.prompt()==null||input.prompt().isBlank()||input.prompt().length()>4000)throw new ApiException(400,"BAD_TASK_INPUT","任务标题或输入无效");
+    String scenario=input.scenario()==null?"SUCCESS":input.scenario();int duration=input.durationSeconds()==null?8:input.durationSeconds();
+    if(!List.of("SUCCESS","FAIL","FAIL_ONCE","RETRY_EXHAUSTION").contains(scenario)||duration<1||duration>30)throw new ApiException(400,"BAD_TASK_INPUT","模拟场景或时长无效");
+    return new Input(input.title().trim(),input.prompt().trim(),scenario,duration);
   }
-
-  public String quotaKey(long userId, LocalDate day) {
-    return prefix + "ai:quota:" + userId + ":" + day;
-  }
-
-  public String idemKey(long userId, String key) {
-    return prefix + "ai:idem:" + userId + ":" + AuthService.hash(key);
-  }
-
-  public String stream() {
-    return prefix + "stream:ai:tasks";
-  }
-
-  LocalDate day() {
-    return LocalDate.ofInstant(clock.instant(), zone);
-  }
-
-  private Input clean(Input body) {
-    return new Input(
-        body.title().trim(),
-        body.prompt().trim(),
-        body.scenario() == null ? "SUCCESS" : body.scenario(),
-        body.durationSeconds() == null ? 8 : body.durationSeconds());
-  }
-
-  private String hash(Input input) {
-    try {
-      return AuthService.hash(json.writeValueAsString(input));
-    } catch (Exception e) {
-      throw new IllegalStateException(e);
-    }
-  }
-
-  @Transactional
-  public Submitted submit(User owner, String key, Input body, String requestId) {
+  public Submitted submit(User owner,String key,Input body,String requestId){
     workers.configured();
-    if (key == null || !key.matches("[A-Za-z0-9_-]{8,80}"))
-      throw new ApiException(400, "BAD_IDEMPOTENCY_KEY", "请提供 8～80 位的 Idempotency-Key");
-    Input input = clean(body);
-    String hash = hash(input), id = UUID.randomUUID().toString();
-    LocalDate day = day();
-    // 这是事务内的暂存行，并非 M3b 的持久化 CREATED 意图；只有准入与流水成功才提交。
-    // 唯一键是长期幂等依据，Redis 的 24 小时幂等缓存过期后也不会重复创建。
+    if(key==null||!key.matches("[A-Za-z0-9_-]{8,80}"))throw new ApiException(400,"BAD_IDEMPOTENCY_KEY","请提供 8～80 位的 Idempotency-Key");
+    Input input=clean(body);String hash=AuthService.hash(repo.encode(input));
+    String proposed=UUID.randomUUID().toString();boolean created;
     try {
-      repository.insert(id, owner.id, key, hash, input, day);
-    } catch (DuplicateKeyException duplicate) {
-      Task previous = repository.intent(owner.id, key);
-      if (!previous.requestHash().equals(hash))
-        throw new ApiException(409, "IDEMPOTENCY_CONFLICT", "相同提交标识已用于不同内容，请新建任务");
-      return new Submitted(summary(previous), true);
+      // 意图使用独立事务先提交。即使后续 Redis/SQL 故障，扫描器仍能找到本次请求。
+      runtime.transaction(()->{repo.insert(proposed,owner.id,key,hash,input,runtime.day(),settings.maxAttempts);return null;});created=true;
+    }catch(DuplicateKeyException duplicate){created=false;}
+    Task intent=created?required(proposed,false):repo.intent(owner.id,key);
+    if(!intent.requestHash().equals(hash))throw new ApiException(409,"IDEMPOTENCY_CONFLICT","相同提交标识已用于不同内容，请新建任务");
+    Task confirmed;
+    try{confirmed=runtime.locked(()->confirm(intent.id(),requestId));}
+    catch(ApiException e){throw e;}
+    catch(Exception e){log.warn("AI intent awaits confirmation taskId={} reason={}",intent.id(),e.getClass().getSimpleName());var unavailable=runtime.unavailable();unavailable.initCause(e);throw unavailable;}
+    if(!confirmed.admitted()){
+      if("DAILY_QUOTA_EXHAUSTED".equals(confirmed.errorCode()))throw new ApiException(429,"DAILY_QUOTA_EXHAUSTED","今日任务次数已用完，请明日以新意图提交");
+      if(terminal(confirmed.status()))throw new ApiException(409,"INTENT_CLOSED","该提交意图已关闭，请新建任务");
+      throw runtime.unavailable();
     }
-    int limit = repository.dayLimit(owner.id, day, defaultLimit, true),
-        used = repository.used(owner.id, day);
-    long ttl =
-        Duration.between(clock.instant(), day.plusDays(8).atStartOfDay(zone).toInstant())
-            .getSeconds();
-    var keys = List.of(quotaKey(owner.id, day), idemKey(owner.id, key), stream());
-    List<?> result =
-        redis.execute(
-            admission,
-            keys,
-            id,
-            Integer.toString(limit),
-            Integer.toString(used),
-            Long.toString(ttl));
-    String status = result == null ? "UNAVAILABLE" : String.valueOf(result.get(0));
-    if (status.equals("LIMIT"))
-      throw new ApiException(429, "DAILY_QUOTA_EXHAUSTED", "今日任务次数已用完，请明日再试");
-    if (!status.equals("ACCEPTED"))
-      throw new ApiException(503, "AI_ADMISSION_UNAVAILABLE", "任务准入状态暂不可用，请稍后重试或联系管理员");
-    String message = String.valueOf(result.get(2));
-    TransactionSynchronizationManager.registerSynchronization(
-        new TransactionSynchronization() {
-          @Override
-          public void afterCompletion(int completion) {
-            if (completion != STATUS_COMMITTED)
-              try {
-                redis.execute(rollback, keys, id, message);
-              } catch (Exception e) {
-                log.warn("AI admission rollback needs reconciliation taskId={}", id);
-              }
-          }
-        });
-    repository.debit(id, owner.id, day);
-    repository.audit(owner.id, "AI_TASK_SUBMIT", id, requestId);
-    log.info("AI task admitted taskId={}", id);
-    return new Submitted(summary(repository.find(id, false)), false);
+    return new Submitted(summary(confirmed),!created);
   }
-
-  public Quota quota(User owner) {
-    LocalDate day = day();
-    int limit = repository.dayLimit(owner.id, day, defaultLimit, false),
-        used = repository.used(owner.id, day);
-    String stored = redis.opsForValue().get(quotaKey(owner.id, day));
-    boolean available = stored != null || used == 0;
-    int remaining = stored == null ? (available ? limit : 0) : parseRemaining(stored, limit);
-    return new Quota(
-        day.toString(),
-        zone.toString(),
-        limit,
-        available ? limit - remaining : used,
-        remaining,
-        day.plusDays(1).atStartOfDay(zone).toInstant().toString(),
-        available,
-        "受理即计次，失败或取消不退还；模拟执行不产生模型费用");
-  }
-
-  private int parseRemaining(String value, int limit) {
-    try {
-      int remaining = Integer.parseInt(value);
-      if (remaining < 0 || remaining > limit) throw new NumberFormatException();
-      return remaining;
-    } catch (NumberFormatException e) {
-      throw new ApiException(503, "AI_QUOTA_UNAVAILABLE", "任务额度状态异常，请联系管理员");
+  private Task confirm(String id,String requestId){
+    Task task=required(id,true);
+    if(!task.status().equals("CREATED"))return task;
+    if(!ownerEnabled(task)||Instant.parse(task.createdAt()).plus(Duration.ofDays(1)).isBefore(repo.now())){
+      jdbc.update("UPDATE ai_task SET status='FAILED',step='ADMISSION_EXPIRED',error_code='ADMISSION_EXPIRED',finished_at=?,updated_at=? WHERE id=?",repo.ts(repo.now()),repo.ts(repo.now()),id);
+      repo.event(id,"status",Map.of());return required(id,false);
     }
-  }
-
-  public Map<String, Object> workerStatus() {
-    return Map.of(
-        "online",
-        Boolean.TRUE.equals(redis.hasKey(prefix + "ai:worker:heartbeat")),
-        "mode",
-        "MOCK");
-  }
-
-  public String statusFilter(String status) {
-    if (!status.isEmpty()
-        && !List.of("QUEUED", "RUNNING", "CANCEL_REQUESTED", "SUCCEEDED", "FAILED", "CANCELLED")
-            .contains(status)) throw new ApiException(400, "BAD_TASK_STATUS", "任务状态无效");
-    return status;
-  }
-
-  public Page<Summary> list(User user, String status, int page, int size) {
-    return repository.ownPage(user.id, statusFilter(status), page, size);
-  }
-
-  public Page<Operations> adminList(String status, int page, int size) {
-    return repository.adminPage(statusFilter(status), page, size);
-  }
-
-  public Detail detail(User user, String id) {
-    Task task = own(user, id, false);
-    return new Detail(summary(task), task.prompt(), task.result(), true);
-  }
-
-  private Task own(User user, String id, boolean lock) {
-    Task task = required(id, lock);
-    if (task.userId() != user.id) throw missing();
-    return task;
-  }
-
-  private Task required(String id, boolean lock) {
-    Task task = repository.find(id, lock);
-    if (task == null) throw missing();
-    return task;
-  }
-
-  private ApiException missing() {
-    return new ApiException(404, "TASK_NOT_FOUND", "任务不存在或无权访问");
-  }
-
-  @Transactional
-  public Summary cancel(User user, String id, String requestId) {
-    Task task = own(user, id, true);
-    cancelTask(task, user.id, requestId);
-    return summary(repository.find(id, false));
-  }
-
-  @Transactional
-  public Operations adminCancel(User actor, String id, String requestId) {
-    Task task = required(id, true);
-    cancelTask(task, actor.id, requestId);
-    return repository.operations(id);
-  }
-
-  private void cancelTask(Task task, long actor, String requestId) {
-    if (terminal(task.status()) || task.status().equals("CANCEL_REQUESTED")) return;
-    boolean queued = task.status().equals("QUEUED");
-    String next = queued ? "CANCELLED" : "CANCEL_REQUESTED";
-    jdbc.update(
-        "UPDATE ai_task SET status=?,step=?,finished_at="
-            + (queued ? "CURRENT_TIMESTAMP(6)" : "NULL")
-            + " WHERE id=? AND status=?",
-        next,
-        next,
-        task.id(),
-        task.status());
-    repository.audit(actor, "AI_TASK_CANCEL", task.id(), requestId);
-  }
-
-  private boolean ownerEnabled(Task task) {
-    return jdbc.queryForObject(
-            "SELECT status FROM app_user WHERE id=?", Integer.class, task.userId())
-        == 1;
-  }
-
-  @Transactional
-  public Claim claim(String id, ClaimBody body) {
-    Task task = required(id, true);
-    if (task.status().equals("QUEUED") && !ownerEnabled(task)) {
-      jdbc.update(
-          "UPDATE ai_task SET status='CANCELLED',step='CANCELLED',finished_at=CURRENT_TIMESTAMP(6)"
-              + " WHERE id=? AND status='QUEUED'",
-          id);
-      return new Claim(false, id, "CANCELLED", task.runVersion(), null);
+    repo.dayLimit(task.userId(),task.quotaDay(),settings.dailyLimit,true);
+    String result=runtime.reserve(task);
+    if(result.equals("LIMIT")){
+      jdbc.update("UPDATE ai_task SET status='FAILED',step='REJECTED',error_code='DAILY_QUOTA_EXHAUSTED',finished_at=?,updated_at=? WHERE id=?",repo.ts(repo.now()),repo.ts(repo.now()),id);
+      repo.audit(task.userId(),"AI_TASK_REJECTED",id,requestId);return required(id,false);
     }
-    if (task.status().equals("CANCEL_REQUESTED") && body.workerId().equals(task.workerId())) {
-      jdbc.update(
-          "UPDATE ai_task SET status='CANCELLED',step='CANCELLED',finished_at=CURRENT_TIMESTAMP(6)"
-              + " WHERE id=? AND status='CANCEL_REQUESTED'",
-          id);
-      return new Claim(false, id, "CANCELLED", task.runVersion(), null);
+    if(!result.equals("RESERVED"))throw runtime.unavailable();
+    // 不做临时回滚退款：预扣后崩溃仍保留 CREATED，由补偿扫描幂等确认。
+    repo.debit(id,task.userId(),task.quotaDay());
+    jdbc.update("UPDATE ai_task SET admitted=TRUE,status='QUEUED',step='QUEUED',updated_at=? WHERE id=?",repo.ts(repo.now()),id);
+    repo.enqueue(required(id,false));repo.event(id,"status",Map.of());repo.audit(task.userId(),"AI_TASK_SUBMIT",id,requestId);
+    return required(id,false);
+  }
+  private Task required(String id,boolean lock){Task task=repo.find(id,lock);if(task==null)throw missing();return task;}
+  private ApiException missing(){return new ApiException(404,"TASK_NOT_FOUND","任务不存在或无权访问");}
+  private Task own(User user,String id,boolean lock){Task task=required(id,lock);if(task.userId()!=user.id)throw missing();return task;}
+  private boolean ownerEnabled(Task task){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT status=1 FROM app_user WHERE id=?",Boolean.class,task.userId()));}
+  public Detail detail(User user,String id){Task task=own(user,id,false);return detail(task);}
+  public Detail detail(Task task){return new Detail(summary(task),task.prompt(),task.result(),true,task.output(),repo.steps(task.id()),repo.attempts(task.id()));}
+  public String statusFilter(String value){if(!value.isEmpty()&&!List.of("CREATED","QUEUED","RUNNING","CANCEL_REQUESTED","RETRY_WAIT","SUCCEEDED","FAILED","CANCELLED").contains(value))throw new ApiException(400,"BAD_TASK_STATUS","任务状态无效");return value;}
+  public Page<Summary> list(User user,String status,int page,int size){return repo.ownPage(user.id,statusFilter(status),page,size);}
+  public Page<Operations> adminList(String status,int page,int size){return repo.adminPage(statusFilter(status),page,size);}
+  public Quota quota(User owner){return runtime.locked(()->{
+    LocalDate day=runtime.day();int remaining=runtime.syncQuota(owner.id,day);
+    return new Quota(day.toString(),settings.zone.toString(),repo.dayLimit(owner.id,day,settings.dailyLimit,false),repo.used(owner.id,day),remaining,day.plusDays(1).atStartOfDay(settings.zone).toInstant().toString(),true,"受理即计次，失败或取消不退还；同一任务的重试不重复计次",runtime.reserved(owner.id,day),repo.concurrency(owner.id,settings.userConcurrency));
+  });}
+  public Map<String,Object> workerStatus(){return runtime.locked(()->Map.of("online",runtimeWorkerCount()>0,"workers",runtimeWorkerCount(),"mode","MOCK","protocol",2,"globalConcurrency",settings.globalConcurrency));}
+  private int runtimeWorkerCount(){return jdbc.queryForObject("SELECT COUNT(*) FROM ai_task WHERE queue_namespace=? AND status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until>?",Integer.class,repo.namespace(),repo.ts(repo.now()))>0?Math.max(1,workerHeartbeatCount()):workerHeartbeatCount();}
+  private int workerHeartbeatCount(){return runtime.workerCount();}
+  public Summary cancel(User user,String id,String requestId){return runtime.locked(()->{Task task=own(user,id,true);cancelTask(task,user.id,requestId);return summary(required(id,false));});}
+  public Operations adminCancel(User actor,String id,String requestId){return runtime.locked(()->{cancelTask(required(id,true),actor.id,requestId);return repo.operations(id);});}
+  private void cancelTask(Task task,long actor,String requestId){
+    if(terminal(task.status())||task.status().equals("CANCEL_REQUESTED"))return;
+    boolean running=task.status().equals("RUNNING");String status=running?"CANCEL_REQUESTED":"CANCELLED";
+    jdbc.update("UPDATE ai_task SET status=?,step=?,run_version=run_version+?,next_retry_at=NULL,finished_at=?,updated_at=? WHERE id=?",status,status,running?0:1,running?null:repo.ts(repo.now()),repo.ts(repo.now()),task.id());
+    repo.event(task.id(),"status",Map.of());repo.audit(actor,"AI_TASK_CANCEL",task.id(),requestId);
+    if(!task.admitted())runtime.syncQuota(task.userId(),task.quotaDay());
+  }
+  public Summary retry(User user,String id,RetryBody body,String requestId){return runtime.locked(()->{
+    Task task=own(user,id,true);
+    if(body.runVersion()<task.runVersion())return summary(task); // 丢失响应后重复重试，不再增加 attempt。
+    if(body.runVersion()!=task.runVersion()||!task.admitted()||!task.status().equals("FAILED"))throw new ApiException(409,"TASK_NOT_RETRYABLE","当前任务不可重试");
+    if(task.attempt()>=task.maxAttempts())throw new ApiException(409,"RETRY_LIMIT","该任务已达到最大尝试次数，请按需新建任务");
+    planRetry(task,"MANUAL_RETRY",true);repo.audit(user.id,"AI_TASK_RETRY",id,requestId);return summary(required(id,false));
+  });}
+  private boolean activeRun(Task task){return List.of("RUNNING","CANCEL_REQUESTED").contains(task.status());}
+  // 版本隔离一次运行，随机 token 再隔离租约持有者；迟到进程不能提交新尝试的结果。
+  private void requireRun(Task task,String worker,long version,String token){
+    if(task.runVersion()!=version||!Objects.equals(task.workerId(),worker)||!Objects.equals(task.leaseToken(),token))throw new ApiException(409,"STALE_TASK_RUN","任务执行版本或租约已失效");
+  }
+  private Claim notClaimed(Task task,boolean ack){return new Claim(false,ack,task.id(),task.status(),task.runVersion(),null,0,task.attempt(),task.progress(),task.lastCallbackSeq(),null);}
+  private Claim claimed(Task task){int remaining=(int)Math.max(1,Duration.between(repo.now(),task.leaseUntil()).getSeconds());return new Claim(true,false,task.id(),task.status(),task.runVersion(),task.leaseToken(),remaining,task.attempt(),task.progress(),task.lastCallbackSeq(),new Input(task.title(),task.prompt(),task.scenario(),task.durationSeconds()));}
+  public Claim claim(String id,ClaimBody body){return runtime.locked(()->{
+    Task task=required(id,true);
+    if(activeRun(task)&&expired(task)){expire(task);task=required(id,true);}
+    if(task.attempt()!=body.attempt()||task.dispatchVersion()!=body.dispatchVersion())return notClaimed(task,true);
+    if(task.status().equals("RUNNING"))return body.workerId().equals(task.workerId())?claimed(task):notClaimed(task,false);
+    if(!task.status().equals("QUEUED"))return notClaimed(task,true);
+    if(!ownerEnabled(task)){cancelTask(task,task.userId(),null);return notClaimed(required(id,false),true);}
+    runtime.repairLeases();
+    int global=jdbc.queryForObject("SELECT COUNT(*) FROM ai_task WHERE queue_namespace=? AND status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until>?",Integer.class,repo.namespace(),repo.ts(repo.now()));
+    int user=jdbc.queryForObject("SELECT COUNT(*) FROM ai_task WHERE queue_namespace=? AND user_id=? AND status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until>?",Integer.class,repo.namespace(),task.userId(),repo.ts(repo.now()));
+    String token=UUID.randomUUID().toString();Instant until=repo.now().plusSeconds(settings.leaseSeconds);
+    if(global>=settings.globalConcurrency||user>=repo.concurrency(task.userId(),settings.userConcurrency)||!runtime.lease("ACQUIRE",task,token,until)){
+      jdbc.update("UPDATE ai_task SET status='RETRY_WAIT',step='WAITING_SLOT',error_code='SLOT_WAIT',next_retry_at=?,updated_at=? WHERE id=?",repo.ts(repo.now().plusMillis(settings.slotWaitSeconds*1000L+Math.floorMod(id.hashCode(),500))),repo.ts(repo.now()),id);
+      repo.event(id,"status",Map.of());return notClaimed(required(id,false),true);
     }
-    if (task.status().equals("QUEUED")) {
-      jdbc.update(
-          "UPDATE ai_task SET"
-              + " status='RUNNING',step='PREPARING',worker_id=?,run_version=run_version+1,started_at=CURRENT_TIMESTAMP(6)"
-              + " WHERE id=? AND status='QUEUED'",
-          body.workerId(),
-          id);
-      task = repository.find(id, false);
-      repository.audit(null, "AI_TASK_START", id, null);
-    } else if (!task.status().equals("RUNNING") || !body.workerId().equals(task.workerId()))
-      return new Claim(false, id, task.status(), task.runVersion(), null);
-    return new Claim(
-        true,
-        id,
-        "RUNNING",
-        task.runVersion(),
-        new Input(task.title(), task.prompt(), task.scenario(), task.durationSeconds()));
+    Task old=task;
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){@Override public void afterCompletion(int status){if(status!=STATUS_COMMITTED)try{runtime.lease("RELEASE",old,token,until);}catch(Exception e){log.warn("Lease rollback awaits reconciliation taskId={}",id);}}});
+    long version=task.runVersion()+1;
+    jdbc.update("UPDATE ai_task SET status='RUNNING',step='PREPARING',worker_id=?,run_version=?,lease_token=?,lease_until=?,next_retry_at=NULL,started_at=?,finished_at=NULL,last_callback_seq=0,updated_at=? WHERE id=?",body.workerId(),version,token,repo.ts(until),repo.ts(repo.now()),repo.ts(repo.now()),id);
+    jdbc.update("INSERT INTO ai_task_attempt(task_id,attempt,run_version,worker_id,status,started_at) VALUES(?,?,?,?,'RUNNING',?)",id,task.attempt(),version,body.workerId(),repo.ts(repo.now()));
+    repo.event(id,"status",Map.of());repo.audit(null,"AI_TASK_START",id,null);return claimed(required(id,false));
+  });}
+  private boolean expired(Task task){return task.leaseUntil()==null||!task.leaseUntil().isAfter(repo.now());}
+  private Callback callback(Task task,boolean cancel,boolean ack){return new Callback(task.status(),cancel,ack,settings.leaseSeconds);}
+  public Callback progress(String id,ProgressBody body){return runtime.locked(()->{
+    Task task=required(id,true);if(!activeRun(task))return callback(task,true,true);
+    requireRun(task,body.workerId(),body.runVersion(),body.leaseToken());
+    if(expired(task)){expire(task);return callback(required(id,false),true,true);}
+    if(!ownerEnabled(task)&&task.status().equals("RUNNING")){cancelTask(task,task.userId(),null);task=required(id,false);}
+    if(task.status().equals("CANCEL_REQUESTED"))return callback(task,true,false);
+    runtime.repairLeases();Instant until=repo.now().plusSeconds(settings.leaseSeconds);
+    if(!runtime.lease("RENEW",task,body.leaseToken(),until))throw runtime.unavailable();
+    jdbc.update("UPDATE ai_task SET lease_until=?,updated_at=? WHERE id=?",repo.ts(until),repo.ts(repo.now()),id);
+    if(body.seq()<=task.lastCallbackSeq())return callback(task,false,false);
+    int progress=Math.max(task.progress(),body.progress());String step=body.progress()>=task.progress()?body.step():task.step();
+    String delta=body.delta()==null?"":body.delta();String output=(task.output()==null?"":task.output())+delta;
+    if(output.length()>20000)throw new ApiException(400,"OUTPUT_LIMIT","模拟输出超过限制");
+    jdbc.update("UPDATE ai_task SET progress=?,step=?,last_callback_seq=?,output=? WHERE id=?",progress,step,body.seq(),output,id);
+    jdbc.update("INSERT INTO ai_task_step(task_id,step_key,attempt,progress,checkpoint,updated_at) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE attempt=VALUES(attempt),progress=GREATEST(progress,VALUES(progress)),checkpoint=VALUES(checkpoint),updated_at=VALUES(updated_at)",id,step,task.attempt(),progress,"已确认进度 "+progress+"%",repo.ts(repo.now()));
+    repo.event(id,"progress",Map.of());if(!delta.isEmpty())repo.event(id,"delta",Map.of("text",delta));
+    return callback(required(id,false),false,false);
+  });}
+  public Callback finish(String id,FinishBody body){return runtime.locked(()->{
+    Task task=required(id,true);if(!activeRun(task))return callback(task,true,true);
+    requireRun(task,body.workerId(),body.runVersion(),body.leaseToken());
+    if(expired(task)){expire(task);return callback(required(id,false),true,true);}
+    String status=task.status().equals("CANCEL_REQUESTED")||!ownerEnabled(task)?"CANCELLED":body.status();
+    if(status.equals("SUCCEEDED")&&(body.result()==null||body.result().isBlank()))throw new ApiException(400,"BAD_TASK_RESULT","完成任务必须提供模拟结果");
+    if(status.equals("FAILED"))planRetry(task,body.retryable()?"MOCK_TRANSIENT":"MOCK_FAILURE",body.retryable());
+    else complete(task,status,status.equals("SUCCEEDED")?body.result():null,null);
+    return callback(required(id,false),true,true);
+  });}
+  private void finishAttempt(Task task,String status,String code){jdbc.update("UPDATE ai_task_attempt SET status=?,error_code=?,finished_at=? WHERE task_id=? AND attempt=? AND status='RUNNING'",status,code,repo.ts(repo.now()),task.id(),task.attempt());}
+  private void complete(Task task,String status,String result,String error){
+    finishAttempt(task,status,error);
+    jdbc.update("UPDATE ai_task SET status=?,step=?,progress=?,result=?,error_code=?,lease_until=NULL,lease_token=NULL,next_retry_at=NULL,finished_at=?,updated_at=? WHERE id=?",status,status,status.equals("SUCCEEDED")?100:task.progress(),result,error,repo.ts(repo.now()),repo.ts(repo.now()),task.id());
+    if(task.leaseToken()!=null)runtime.lease("RELEASE",task,task.leaseToken(),repo.now());
+    repo.event(task.id(),"status",Map.of());repo.audit(null,"AI_TASK_"+status,task.id(),null);
   }
-
-  private void requireRun(Task task, String worker, long version) {
-    if (task.runVersion() != version || !Objects.equals(task.workerId(), worker))
-      throw new ApiException(409, "STALE_TASK_RUN", "任务执行版本已失效");
+  // 重试计划与事件先落库，再允许 Worker ACK 原消息；等待期间不持有运行槽位。
+  private void planRetry(Task task,String reason,boolean retryable){
+    if(!retryable||task.attempt()>=task.maxAttempts()){complete(task,"FAILED",null,reason);return;}
+    finishAttempt(task,"FAILED",reason);
+    long delay=Math.min(30,settings.retrySeconds*(1L<<Math.min(5,task.attempt()-1)))*1000+Math.floorMod(task.id().hashCode(),400);
+    jdbc.update("UPDATE ai_task SET status='RETRY_WAIT',step='RETRY_WAIT',attempt=attempt+1,run_version=run_version+1,worker_id=NULL,lease_token=NULL,lease_until=NULL,last_callback_seq=0,error_code=?,next_retry_at=?,finished_at=NULL,updated_at=? WHERE id=?",reason,repo.ts(repo.now().plusMillis(delay)),repo.ts(repo.now()),task.id());
+    if(task.leaseToken()!=null)runtime.lease("RELEASE",task,task.leaseToken(),repo.now());
+    repo.event(task.id(),"status",Map.of());repo.audit(null,"AI_TASK_RETRY_PLANNED",task.id(),null);
   }
-
-  @Transactional
-  public Callback progress(String id, ProgressBody body) {
-    Task task = required(id, true);
-    if (terminal(task.status())) return new Callback(task.status(), true);
-    requireRun(task, body.workerId(), body.runVersion());
-    if (!ownerEnabled(task) && task.status().equals("RUNNING")) {
-      jdbc.update(
-          "UPDATE ai_task SET status='CANCEL_REQUESTED',step='CANCEL_REQUESTED' WHERE id=? AND"
-              + " status='RUNNING'",
-          id);
-      return new Callback("CANCEL_REQUESTED", true);
-    }
-    if (task.status().equals("CANCEL_REQUESTED")) return new Callback(task.status(), true);
-    jdbc.update(
-        "UPDATE ai_task SET progress=GREATEST(progress,?),step=? WHERE id=? AND status='RUNNING'"
-            + " AND run_version=? AND worker_id=?",
-        body.progress(),
-        body.step(),
-        id,
-        body.runVersion(),
-        body.workerId());
-    return new Callback("RUNNING", false);
+  private void expire(Task task){if(task.status().equals("CANCEL_REQUESTED")||!ownerEnabled(task))complete(task,"CANCELLED",null,"LEASE_EXPIRED");else planRetry(task,"LEASE_EXPIRED",true);}
+  public void maintain(){
+    runtime.locked(()->{
+      for(Task task:repo.matching("status IN ('RUNNING','CANCEL_REQUESTED') AND (lease_until IS NULL OR lease_until<=?)",repo.ts(repo.now())))expire(task);
+      for(Task task:repo.matching("status='RETRY_WAIT' AND next_retry_at<=?",repo.ts(repo.now()))){
+        if(!ownerEnabled(task)){complete(task,"CANCELLED",null,null);continue;}
+        jdbc.update("UPDATE ai_task SET status='QUEUED',step='QUEUED',dispatch_version=dispatch_version+1,last_message_id=NULL,next_retry_at=NULL,updated_at=? WHERE id=?",repo.ts(repo.now()),task.id());
+        repo.enqueue(required(task.id(),false));repo.event(task.id(),"status",Map.of());
+      }
+      runtime.repairLeases();return null;
+    });
+    for(Task task:repo.matching("status='CREATED'"))try{runtime.locked(()->confirm(task.id(),null));}
+    catch(Exception error){log.warn("AI confirmation deferred taskId={} reason={}",task.id(),error.getClass().getSimpleName());}
   }
-
-  @Transactional
-  public Callback finish(String id, FinishBody body) {
-    Task task = required(id, true);
-    if (terminal(task.status())) return new Callback(task.status(), true);
-    requireRun(task, body.workerId(), body.runVersion());
-    String status =
-        task.status().equals("CANCEL_REQUESTED") || !ownerEnabled(task)
-            ? "CANCELLED"
-            : body.status();
-    if (status.equals("SUCCEEDED") && (body.result() == null || body.result().isBlank()))
-      throw new ApiException(400, "BAD_TASK_RESULT", "完成任务必须提供模拟结果");
-    String result = status.equals("SUCCEEDED") ? body.result() : null,
-        error = status.equals("FAILED") ? "MOCK_FAILURE" : null;
-    // 终态 CAS 与运行版本同时校验，重复或迟到的 Worker 回调不能覆盖已取消/已完成结果。
-    jdbc.update(
-        "UPDATE ai_task SET"
-            + " status=?,step=?,progress=?,result=?,error_code=?,finished_at=CURRENT_TIMESTAMP(6)"
-            + " WHERE id=? AND status IN ('RUNNING','CANCEL_REQUESTED') AND run_version=? AND"
-            + " worker_id=?",
-        status,
-        status,
-        status.equals("SUCCEEDED") ? 100 : task.progress(),
-        result,
-        error,
-        id,
-        body.runVersion(),
-        body.workerId());
-    repository.audit(null, "AI_TASK_" + status, id, null);
-    log.info("AI task finished taskId={} status={}", id, status);
-    return new Callback(status, status.equals("CANCELLED"));
+  public void dead(DeadBody body){runtime.transaction(()->{jdbc.update("INSERT IGNORE INTO ai_dead_message(namespace,message_id,reason,created_at) VALUES(?,?,?,?)",repo.namespace(),body.messageId(),body.reason(),repo.ts(repo.now()));return null;});}
+  public Quota editQuota(User actor,long user,QuotaBody body,String requestId){
+    runtime.locked(()->{
+      if(jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE id=?",Integer.class,user)!=1)throw new ApiException(404,"USER_NOT_FOUND","用户不存在");
+      jdbc.update("INSERT INTO ai_user_quota(user_id,daily_limit,concurrency_limit) VALUES(?,?,?) ON DUPLICATE KEY UPDATE daily_limit=VALUES(daily_limit),concurrency_limit=VALUES(concurrency_limit)",user,body.dailyLimit(),body.concurrencyLimit());
+      jdbc.update("INSERT INTO ai_quota_day(user_id,quota_day,daily_limit) VALUES(?,?,?) ON DUPLICATE KEY UPDATE daily_limit=VALUES(daily_limit)",user,runtime.day(),body.dailyLimit());
+      runtime.syncQuota(user,runtime.day());
+      jdbc.update("INSERT INTO audit_log(actor_id,action,target_user_id,request_id) VALUES(?,'AI_QUOTA_UPDATE',?,?)",actor.id,user,requestId);return null;
+    });
+    User target=new User();target.id=user;return quota(target);
   }
 }
