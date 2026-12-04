@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-05",
+  "namespaceIsolated": true,
+  "externalGpuContacted": false,
+  "externalEmailsSent": 0,
+  "httpContention": [
+    {
+      "requests": 100,
+      "httpStatuses": {
+        "202": 100
+      },
+      "confirmed": 1,
+      "pending": 0,
+      "elapsedMs": 2424,
+      "identity": "one authenticated user with distinct intent keys"
+    },
+    {
+      "requests": 500,
+      "httpStatuses": {
+        "202": 500
+      },
+      "confirmed": 1,
+      "pending": 0,
+      "elapsedMs": 8932,
+      "identity": "one authenticated user with distinct intent keys"
+    }
+  ],
+  "browser": {
+    "continuousExperimentBooking": true,
+    "crossMidnightTenHours": true,
+    "oneRecord": true,
+    "extendToTwelveHours": true,
+    "extensionConflictKeepsOriginal": true,
+    "alternativeGpuSuggestions": true,
+    "earlyFinishReleasesFuture": true,
+    "restartPersistence": true,
+    "mobile390": true,
+    "siteTimezoneVerifiedWithPacificBrowser": true,
+    "pageErrors": []
+  },
+  "serviceContention": [
+    {
+      "requests": 100,
+      "confirmed": 1,
+      "elapsedMs": 280,
+      "identity": "different persisted users; service-level concurrency"
+    },
+    {
+      "requests": 500,
+      "confirmed": 1,
+      "elapsedMs": 1232,
+      "identity": "different persisted users; service-level concurrency"
+    }
+  ]
+}

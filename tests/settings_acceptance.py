@@ -65,7 +65,7 @@ def main():
  class Server(socketserver.ThreadingTCPServer):allow_reuse_address=True;daemon_threads=True
  smtp=Server(('127.0.0.1',0),Handler);threading.Thread(target=smtp.serve_forever,daemon=True).start();jar=temp/'backend.jar';shutil.copyfile(ROOT/'backend/target/researchhub-backend-0.1.0.jar',jar)
  java=subprocess.check_output(['/usr/libexec/java_home','-v','17'],text=True).strip()+'/bin/java';env={**VALUES,'SERVER_PORT':str(backend_port),'REDIS_PREFIX':PREFIX,'MAIL_HOST':'127.0.0.1','MAIL_PORT':str(smtp.server_address[1]),'MAIL_USERNAME':'','MAIL_PASSWORD':'','MAIL_AUTH':'false','MAIL_SSL':'false','MAIL_STARTTLS':'false','MAIL_FROM':'legacy-fixture@example.org'}
- args=['--app.mail-bootstrap-enabled=false','--app.mail-test-local=true','--app.ai-maintenance-enabled=false','--management.health.mail.enabled=false'];backend=None;finished=threading.Event();log=open(ROOT/'.run/settings-acceptance.log','w');base='http://127.0.0.1:'+str(backend_port)
+ args=['--app.mail-bootstrap-enabled=false','--app.mail-test-local=true','--app.ai-maintenance-enabled=false','--management.health.mail.enabled=false','--app.gpu-demo-enabled=false','--app.gpu-maintenance-enabled=false'];backend=None;finished=threading.Event();log=open(ROOT/'.run/settings-acceptance.log','w');base='http://127.0.0.1:'+str(backend_port)
  def launch():return subprocess.Popen([java,'-jar',str(jar),*args],cwd=ROOT,env=env,stdout=log,stderr=log)
  def healthy():
   for _ in range(100):

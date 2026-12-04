@@ -1,6 +1,6 @@
 # ResearchHub — AI 科研协作与资源调度平台
 
-当前交付 **M0 + M1 + M2 + M3a + M3b + M4**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及可靠任务调度、Python 文档解析、Qdrant 向量检索、真实模型问答、页码引用与管理员系统配置（模型 API、验证码发件邮箱）。前后端均连接真实本机服务。GPU、社区、实验与报告等后续业务尚未实现。
+当前交付 **M0 + M1 + M2 + M3a + M3b + M4 + M5**：邮箱密码/验证码登录、两角色权限、Redis 共享会话、用户资料、私人/公共文档资料库与缓存，以及可靠任务调度、Python 文档解析、Qdrant 向量检索、真实模型问答、页码引用与管理员系统配置（模型 API、验证码发件邮箱）。前后端均连接真实本机服务。已增加五卡模拟观测和可靠预约；真实GPU接入暂缓，社区、实验与报告业务尚未实现。
 
 ## 技术与目录
 
@@ -46,7 +46,7 @@ Spring Boot 本身不自动读取任意 `.env`；脚本中的 `source` 才是加
 
 ### 首次数据库迁移
 
-本机 `researchhub` 库已创建，Flyway V1～V11 已成功执行（含资料库、可靠任务调度、模型与邮箱配置）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
+本机 `researchhub` 库已创建，Flyway V1～V14 已成功执行（含资料库、可靠任务调度、模型、邮箱和GPU预约配置）。其他环境若尚未建库，可手动执行（交互输入本地 MySQL 密码）：
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root -p -e 'CREATE DATABASE IF NOT EXISTS researchhub DEFAULT CHARACTER SET utf8mb4;'
@@ -189,6 +189,10 @@ PDF 现支持滚轮连续阅读、回车/按钮跳转及实时当前页，工具
 自己如何验证正常执行、故障恢复、重连和管理权限，见 [M3b 自行测试指南](docs/M3B_TESTING.md)；架构及恢复边界见 [M3b 交付说明](docs/M3B.md)，实际数据见 [M3B_RESULTS.json](docs/M3B_RESULTS.json)。M3a 文档保留为历史教学版本，当前唯一任务生产者为 Outbox。宿主机运行已经验收，容器部署尚未验收；该节为 M3b 历史调度说明；当前 M4 在其上继续实现真实文档问答。
 
 
+## GPU 只读采集预接入
+
+针对一台校园服务器上的五张 GPU，已准备 [单服务器采集脚本与接入步骤](docs/GPU_AGENT_SETUP.md)。登录后在 [算力状态](http://127.0.0.1:5174/resources) 可查看已上报的 GPU 指标和采样时间。采集器需要服务器可达的 HTTPS 入口；本机未收到实验室服务器真实数据前，页面显示空态。采集与未来的预约登记是不同状态。
+
 ## M4 真实模型与科研问答
 
 管理员进入 [系统配置 → 模型 API](http://127.0.0.1:5174/admin/settings?tab=models)，可以添加多家厂商、多组 API Key，分别选择启用的对话和 Embedding 配置。用户提供的 DeepSeek 已加密保存并启用，模型为 `deepseek-flash`；列表仅显示密钥末四位，编辑留空可保留，切换后新任务使用新配置。
@@ -223,6 +227,17 @@ Docling 本地版面/表格解析 + LlamaIndex 句段切分 + Qdrant dense/BM25 
 ./scripts/ai.sh acceptance  # 隔离测试；3 次真实合成资料调用，其余为本地检索与 mock 故障测试
 ```
 
-[完整启动与自测步骤](docs/M4_TESTING.md)、[技术实现与边界](docs/M4.md)、[原始验收数据](docs/M4_RESULTS.json)。API Key 加密主密钥 `MODEL_MASTER_KEY` 必须和数据库分开备份；可选远端 Qdrant / Docker 方案尚未运行验收。当前止于 M4，M5 等待指令。
+[完整启动与自测步骤](docs/M4_TESTING.md)、[技术实现与边界](docs/M4.md)、[原始验收数据](docs/M4_RESULTS.json)。API Key 加密主密钥 `MODEL_MASTER_KEY` 必须和数据库分开备份；可选远端 Qdrant / Docker 方案尚未运行验收。M4 交付记录保留；当前继续完成 M5，见下节。
 
 Markdown 原文完整性、层级上下文与全文读取的修复说明和自测见 [Markdown 正文报告](docs/MARKDOWN_RAG_FIX.md)。
+
+
+## M5 五卡模拟观测与预约
+
+打开 [算力中心](http://127.0.0.1:5174/resources)，查看一台服务器五张模拟5090的显存、利用率、温度、功耗、风扇和历史曲线。「预约实验」选择开始时间和预计时长，一次提交连续时间，「我的预约」查看后台确认、续约、核验实际占用、取消或提前结束并释放剩余时间。管理员在「GPU管理」切换场景、维护设备、发布时段和处理预约。
+
+模拟器通过独立凭据上报，所有模拟来源明确标注；真实服务器接入按用户要求暂缓。模拟占用可在预约后变化，平台登记成功不承诺硬件独占。运行 `./scripts/gpu-mock.sh` 启动模拟采集进程；当前机器已配置独立凭据。原始采集脚本仍保留供未来HTTPS部署使用。
+
+使用、启动、可靠性设计、并发与故障验收见 [M5说明](docs/M5.md)，原始数据见 [M5_RESULTS.json](docs/M5_RESULTS.json)。
+
+长实验预约已改为按起止时间/预计时长一次提交，支持跨天、续约和提前释放，见 [交互设计与验收](docs/GPU_EXPERIMENT_BOOKING.md)。

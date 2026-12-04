@@ -1,4 +1,34 @@
-# ResearchHub API（M0 / M1 / M2 / M3a / M3b / M4）
+# ResearchHub API（M0 / M1 / M2 / M3a / M3b / M4 / M5）
+
+## M5 GPU 观测与预约
+
+连续实验预约、续约、按范围查询可用时间与提前释放的新增协议见 [GPU_EXPERIMENT_BOOKING.md](GPU_EXPERIMENT_BOOKING.md)。
+
+| 方法 | 路径 | 权限与用途 |
+| --- | --- | --- |
+| GET | `/api/resources/gpus`、`/api/resources/servers` | 登录；登记设备、服务端来源和最近采样状态 |
+| GET | `/api/resources/gpus/{id}/history` | 登录；最近120次采样，保留24小时 |
+| GET | `/api/resources/gpus/{id}/slots?date=YYYY-MM-DD` | 登录；按北京时间日期查询30分钟时段，不返回预约者身份 |
+| POST | `/api/reservations` | 登录；`{deviceId,from,to,purpose}` + Idempotency-Key，连续实验一次受理；兼容旧 `{slotId}`，202表示确认中 |
+| GET | `/api/reservations`、`/api/reservations/{id}` | 仅本人；状态、原因、使用结果，列表最新200条 |
+| POST | `/api/reservations/{id}/cancel` | 本人；未来预约可取消，重复取消幂等 |
+| POST | `/api/reservations/{id}/usage` | 本人；`{status:IN_USE/USED/CONFLICT/NOT_USED}`，开始后记录使用情况 |
+| POST | `/api/admin/gpu-servers` | ADMIN；`{id,name}`，登记真实服务器，来源不能由客户端伪造 |
+| POST | `/api/admin/gpus` | ADMIN；`{serverId,uuid,index,model,memoryTotalMiB}`，登记真实显卡 |
+| POST | `/api/admin/gpus/{id}/enabled` | ADMIN；`{enabled}`，有效预约需先处理才能停用 |
+| POST | `/api/admin/gpus/{id}/slots` | ADMIN；`{from,to}` ISO时间，未来30天内的整点/半点，单次最多7天 |
+| POST | `/api/admin/gpu-slots/{id}/enabled` | ADMIN；`{enabled}`，已有预约先处理，不能重开过去时段 |
+| GET | `/api/admin/reservations` | ADMIN；运维查看最近200条登记 |
+| POST | `/api/admin/reservations/{id}/cancel` | ADMIN；`{reason}` 必填，已开始时段取消后关闭，不重开 |
+| POST | `/api/admin/gpu-scenario` | ADMIN；`{scenario:NORMAL/TRAINING/CONFLICT/RELEASE/PARTIAL_LOSS/OFFLINE/STOPPED}` |
+
+所有 `/api` 写接口继续要求 Origin/CSRF，普通用户不能访问管理接口；管理员不能借本人详情接口读取他人预约，需使用显式管理接口。
+
+`POST /internal/gpu/telemetry` 为真实采集，`POST /internal/gpu/mock-telemetry` 为模拟采集，使用不同凭据；`GET /internal/gpu/mock-config` 只允许模拟凭据。JSON批次最多16张卡、16KiB，字段为 `{serverId,collectedAt,gpus,generation?}`；GPU字段为uuid/index/model/memoryTotalMiB/memoryUsedMiB/utilizationPercent/temperatureC及可选powerW/fanPercent。缺失基础指标拒绝，不按0处理。
+
+使用 HMAC-SHA256 签名 `X-GPU-Sent-At + "\n" + X-GPU-Nonce + "\n" + 原始请求体`，签名放在 X-GPU-Signature；GET配置以空字节请求体签名。时间偏差最多120秒，nonce在3分钟内不可重复。接收端绑定服务器来源、登记设备与模拟场景代次，旧批次不能覆盖新数据。真实凭据只允许配置的GPU_REAL_SERVER_ID；超过90秒无新采样显示未知。
+
+约束、异步确认与故障恢复见 [M5](M5.md)，未来真实接入见 [GPU_AGENT_SETUP.md](GPU_AGENT_SETUP.md)。
 
 前端同源地址 `http://127.0.0.1:5174`；后端本机端口 18080。成功响应为资源对象，错误统一为 `{code, message, requestId, data}`，同时返回 HTTP 401/403/400/429/503 等真实状态，响应头携带 `X-Request-Id`。
 
