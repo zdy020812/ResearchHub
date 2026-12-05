@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-05",
+  "namespaceIsolated": true,
+  "externalEmailsSent": 0,
+  "externalModelCalls": 0,
+  "externalGpuContacted": false,
+  "browser": {
+    "twoMemberEndToEnd": true,
+    "privateDraftAndAdminIsolation": true,
+    "explicitPublicConsent": true,
+    "markdownTableCodeAndUploadedImage": true,
+    "uploadPreservesDraft": true,
+    "noExternalImageFetchOrHtmlExecution": true,
+    "likeFavoriteCommentFollow": true,
+    "optimisticFailureRollback": true,
+    "commonFollows": true,
+    "stableFeedPagination": true,
+    "dailyCheckin": true,
+    "moderationAndAudit": true,
+    "withdrawFiltersFeedFavoritesHotAndImages": true,
+    "restartPersistence": true,
+    "hllStatistics": true,
+    "desktopAndMobile390": true,
+    "pacificBrowserTimezone": true,
+    "pageErrors": []
+  }
+}

@@ -38,6 +38,7 @@ import {
   MessageOutlined,
   SettingOutlined,
   ThunderboltOutlined,
+  ClockCircleOutlined,
 } from "@ant-design/icons";
 import { api, displayName, type User, type AdminUser } from "./api";
 import zhCN from "antd/locale/zh_CN";
@@ -50,6 +51,10 @@ const TaskCenter = lazy(() => import("./tasks/TaskCenter"));
 const Chat = lazy(() => import("./ai/Chat"));
 const SystemSettings = lazy(() => import("./settings/SystemSettings"));
 const GpuOverview = lazy(() => import("./gpu/GpuOverview"));
+const Attendance = lazy(() => import("./attendance/Attendance"));
+const AttendanceAdministration = lazy(() => import("./attendance/AttendanceAdministration"));
+const Community = lazy(() => import("./community/Community"));
+const CommunityAdministration = lazy(() => import("./community/CommunityAdministration"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
 function App() {
@@ -136,6 +141,8 @@ function App() {
                     },
                     { key: "/chat", icon: <MessageOutlined />, label: <Link to="/chat">AI 科研问答</Link> },
                     { key: "/resources", icon: <ThunderboltOutlined />, label: <Link to="/resources">算力中心</Link> },
+                    { key: "/community", icon: <TeamOutlined />, label: <Link to="/community">经验社区</Link> },
+                    { key: "/attendance", icon: <ClockCircleOutlined />, label: <Link to="/attendance">我的打卡</Link> },
                     {
                       key: "/tasks",
                       icon: <ExperimentOutlined />,
@@ -161,6 +168,9 @@ function App() {
                             label: <Link to="/admin/tasks">任务运维</Link>,
                           },
                           { key: "/admin/settings", icon: <SettingOutlined />, label: <Link to="/admin/settings">系统配置</Link> },
+                          { key: "/admin/community", icon: <TeamOutlined />, label: <Link to="/admin/community">社区管理</Link> },
+                          { key: "/admin/attendance", icon: <ClockCircleOutlined />, label: <Link to="/admin/attendance">打卡管理</Link> },
+                          { key: "/admin/statistics", icon: <DashboardOutlined />, label: <Link to="/admin/statistics">平台统计</Link> },
                           {
                             key: "/admin/users",
                             icon: <TeamOutlined />,
@@ -205,11 +215,16 @@ function App() {
                   <Link to="/tasks">任务中心</Link>
                   <Link to="/chat">AI 问答</Link>
                   <Link to="/resources">算力中心</Link>
+                  <Link to="/community">经验社区</Link>
+                  <Link to="/attendance">我的打卡</Link>
                   {user.role === "ADMIN" && (
                     <>
                       <Link to="/admin/tasks">任务运维</Link>
                       <Link to="/admin/users">用户管理</Link>
                       <Link to="/admin/settings">系统配置</Link>
+                      <Link to="/admin/community">社区管理</Link>
+                      <Link to="/admin/attendance">打卡管理</Link>
+                      <Link to="/admin/statistics">平台统计</Link>
                     </>
                   )}
                 </nav>
@@ -235,6 +250,11 @@ function App() {
                     <Route path="chat" element={<Suspense fallback={<Spin />}><Chat /></Suspense>} />
                     <Route path="admin/gpus" element={user.role === "ADMIN" ? <Navigate to="/resources?tab=manage" replace /> : <Result status="403" title="无管理权限" />} />
                     <Route path="resources" element={<Suspense fallback={<Spin />}><GpuOverview admin={user.role === "ADMIN"} userId={user.id} /></Suspense>} />
+                    <Route path="attendance" element={<Suspense fallback={<Spin />}><Attendance/></Suspense>} />
+                    <Route path="admin/attendance" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><AttendanceAdministration/></Suspense>:<Result status="403" title="无管理权限"/>} />
+                    <Route path="community" element={<Suspense fallback={<Spin />}><Community user={user}/></Suspense>} />
+                    <Route path="admin/community" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><CommunityAdministration/></Suspense>:<Result status="403" title="无管理权限"/>} />
+                    <Route path="admin/statistics" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><CommunityAdministration statistics/></Suspense>:<Result status="403" title="无管理权限"/>} />
                     <Route path="admin/settings" element={user.role === "ADMIN" ? <Suspense fallback={<Spin />}><SystemSettings /></Suspense> : <Result status="403" title="无管理权限" />} />
                     <Route path="admin/models" element={user.role === "ADMIN" ? <Navigate to="/admin/settings?tab=models" replace /> : <Result status="403" title="无管理权限" />} />
                     <Route
@@ -316,13 +336,19 @@ function Dashboard({ user }: { user: User }) {
           <div className="heroEyebrow">从清晰的起点，开始每一次探索</div>
           <h2>你的研究，正在这里汇聚。</h2>
           <p>
-            把论文和笔记收进私人资料库，浏览实验室公共知识，或在任务中心体验后台模拟任务。
+            整理论文、追问原文证据，预约完整实验，也把实践中的发现分享给同伴。
           </p>
         </div>
         <div className="heroShape">✦</div>
       </div>
       <div className="sectionTitle">当前可用</div>
       <div className="cardGrid">
+        <Card>
+          <div className="featureIcon"><TeamOutlined /></div>
+          <Title level={4}>经验社区</Title>
+          <Paragraph type="secondary">写科研笔记、交流排障经验，关注感兴趣的作者并查看动态。</Paragraph>
+          <Link to="/community">浏览社区 →</Link>
+        </Card>
         <Card>
           <div className="featureIcon">
             <ExperimentOutlined />

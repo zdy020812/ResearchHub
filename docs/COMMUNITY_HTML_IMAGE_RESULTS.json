@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-05",
+  "namespaceIsolated": true,
+  "externalEmailsSent": 0,
+  "externalModelCalls": 0,
+  "externalGpuContacted": false,
+  "browser": {
+    "percentAndPixelWidths": true,
+    "proportionalAndMaxContainerDesktopMobile390": true,
+    "inlineUppercaseSingleQuoteAndUnquotedWidth": true,
+    "multipleImagesListQuoteTable": true,
+    "invalidWidthsIgnored": true,
+    "scriptStyleHandlersSrcsetAndExternalRequestsBlocked": true,
+    "markdownAndCodeUnchanged": true,
+    "privateDraftPublicReaderReloadAdminPreview": true,
+    "existingAttachmentOwnershipAndWithdrawPermissions": true,
+    "pageErrors": []
+  }
+}

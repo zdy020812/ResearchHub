@@ -1,0 +1,10 @@
+export type PunchLocation={status:"AVAILABLE"|"UNAVAILABLE";latitude?:number;longitude?:number;accuracyM?:number;capturedAt?:string;failureCode?:string;reason?:string};
+export type AttendanceEvent={id:number;action:"IN"|"OUT";at:string;location:PunchLocation};
+export type AttendanceSession={id:number;checkIn:AttendanceEvent;checkOut:AttendanceEvent|null;open:boolean;dayMillis:number;fullMillis:number};
+export type Attendance={day:string;serverNow:string;timezone:string;periodStart:string;periodEnd:string;version:number;state:"IN"|"OUT";expectedAction:"IN"|"OUT";activeSession:{id:number;checkInAt:string}|null;completedMillis:number;runningMillis:number;totalMillis:number;sessionCount:number;latestEvent:AttendanceEvent|null;sessions:AttendanceSession[];nextCursor:string;legacyCheckins:{at:string;message:string}[];member?:AttendanceMember;locationPolicy:{allowUnavailable:boolean;reasonRequired:boolean;visibility:string;coordinateSystem:string}};
+export type AttendanceMember={id:number;name:string;email:string;avatar:string|null;status:number};
+export type Punch={action:"IN"|"OUT";expectedVersion:number;expectedSessionId:number|null;location:PunchLocation;locationConsent:boolean};
+export const preciseTime=(value:string)=>new Date(value).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
+export function duration(millis:number){const seconds=Math.max(0,Math.floor(millis/1000));return `${Math.floor(seconds/3600)}小时 ${String(Math.floor(seconds%3600/60)).padStart(2,"0")}分 ${String(seconds%60).padStart(2,"0")}秒`}
+export function liveTotal(data:Pick<Attendance,"activeSession"|"completedMillis"|"periodStart"|"periodEnd">,serverNow:number){const running=data.activeSession?Math.max(0,Math.min(serverNow,Date.parse(data.periodEnd))-Math.max(Date.parse(data.activeSession.checkInAt),Date.parse(data.periodStart))):0;return data.completedMillis+running}
+export const siteDay=(serverNow:string|number)=>new Date(serverNow).toLocaleDateString("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"});

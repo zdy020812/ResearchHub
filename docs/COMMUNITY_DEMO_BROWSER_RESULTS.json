@@ -1,0 +1,28 @@
+{
+  "accounts": [
+    {
+      "email": "test1@qq.com",
+      "passwordLogin": true,
+      "publicNotes": 12,
+      "minimumCommentsPerNote": 3,
+      "followingFeed": true
+    },
+    {
+      "email": "test2@qq.com",
+      "passwordLogin": true,
+      "publicNotes": 12,
+      "minimumCommentsPerNote": 3,
+      "followingFeed": true
+    },
+    {
+      "email": "test3@qq.com",
+      "passwordLogin": true,
+      "publicNotes": 12,
+      "minimumCommentsPerNote": 3,
+      "followingFeed": true
+    }
+  ],
+  "attachedImageAndDiscussion": true,
+  "desktopAndMobile390": true,
+  "pageErrors": []
+}

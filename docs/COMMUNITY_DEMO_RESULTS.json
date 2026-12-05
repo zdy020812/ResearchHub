@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-05",
+  "accounts": [
+    {
+      "email": "test1@qq.com",
+      "nickname": "林序（测试）",
+      "role": "USER",
+      "publicDemoNotes": 12
+    },
+    {
+      "email": "test2@qq.com",
+      "nickname": "周予（测试）",
+      "role": "USER",
+      "publicDemoNotes": 12
+    },
+    {
+      "email": "test3@qq.com",
+      "nickname": "沈禾（测试）",
+      "role": "USER",
+      "publicDemoNotes": 12
+    }
+  ],
+  "publicDemoNotes": 36,
+  "tailoredComments": 108,
+  "attachedIllustrations": 6,
+  "mutualFollows": 6,
+  "createdThisRun": {
+    "accounts": 0,
+    "avatars": 0,
+    "images": 0,
+    "posts": 0,
+    "comments": 0
+  },
+  "emailsSent": 0,
+  "modelsCalled": 0,
+  "normalPasswordPolicyChanged": false,
+  "otherAccountsOverwritten": false,
+  "publicationViaExistingUserApi": true
+}

@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-05",
+  "namespaceIsolated": true,
+  "externalEmailsSent": 0,
+  "externalModelCalls": 0,
+  "externalGpuContacted": false,
+  "browser": {
+    "selectEditsBeforeUpload": true,
+    "cancelNoRequestOrMutation": true,
+    "exifEightOrientationsPixelVerified": true,
+    "clockwiseCounterclockwiseAndReset": true,
+    "freeCropZoomPan": true,
+    "canvasExportAnd2048Edge": true,
+    "caretSelectionAndFocus": true,
+    "retryPreservesEdits": true,
+    "proportionalPreviewDesktopAndMobile390": true,
+    "aboveFiveMiBAccepted": true,
+    "exactTenMiBAccepted": true,
+    "aboveTenMiBAndBadFormatsBlocked": true,
+    "pageErrors": []
+  }
+}

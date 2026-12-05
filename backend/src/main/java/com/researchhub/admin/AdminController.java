@@ -16,13 +16,15 @@ import org.springframework.web.bind.annotation.*;
 public class AdminController {
   private final AuthService auth;
   private final UserMapper users;
+  private final com.researchhub.community.CommunityProjection community;
 
   public record Member(
       Long id, String email, String nickname, String avatar, String role, String status) {}
 
-  public AdminController(AuthService auth, UserMapper users) {
+  public AdminController(AuthService auth, UserMapper users, com.researchhub.community.CommunityProjection community) {
     this.auth = auth;
     this.users = users;
+    this.community = community;
   }
 
   @GetMapping
@@ -75,6 +77,7 @@ public class AdminController {
       target.status = status;
       target.authVersion++;
       users.updateById(target);
+      community.membershipChanged();
       auth.audit(
           actor.id,
           status == 1 ? "USER_ENABLE" : "USER_DISABLE",

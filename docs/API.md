@@ -1,4 +1,50 @@
-# ResearchHub API（M0 / M1 / M2 / M3a / M3b / M4 / M5）
+# ResearchHub API（M0 / M1 / M2 / M3a / M3b / M4 / M5 / M6）
+
+## M6 社区与统计
+
+均要求登录，写操作仍要求Origin/CSRF。公共是所有已登录成员可见，匿名仍为401；管理员也不能读取私人草稿。
+
+| 方法 | 路径 | 内容与边界 |
+| --- | --- | --- |
+| GET | `/api/posts?mode=latest/following/hot/mine/favorites&cursor=&search=&tag=&author=&size=12` | 笔记列表，size≤30；除热榜外使用稳定游标；热榜为近7天Top30 |
+| GET | `/api/feed?cursor=&size=12` | 当前关注作者的公开动态 |
+| POST | `/api/posts` | `{title,body,tags,visibility,publicConsent}` + Idempotency-Key；201，重送不重复创建 |
+| GET / PUT | `/api/posts/{id}` | 授权详情 / 本人编辑，PUT另带revision，旧版本409 |
+| POST | `/api/posts/{id}/withdraw` | 本人 `{revision}`，撤回私密草稿 |
+| DELETE | `/api/posts/{id}?revision=N` | 本人删除 |
+| PUT / DELETE | `/api/posts/{id}/like`、`/api/posts/{id}/favorite` | 幂等点赞、收藏及取消；仅当前可见公开笔记 |
+| GET | `/api/posts/{id}/likes` | 最近50位有效点赞成员，不返回邮箱 |
+| GET / POST | `/api/posts/{id}/comments?after=0&size=20` | 评论滚动列表 / `{body}`创建；最多4000字纯文本 |
+| DELETE | `/api/comments/{id}` | 本人删除；ADMIN可额外处理当前可见公开笔记的评论 |
+| GET | `/api/community/members/{id}` | 社区昵称、头像、公开笔记数、关注数和本人关注状态，无邮箱 |
+| PUT / DELETE | `/api/users/{id}/follow` | 关注、取消；禁止关注自己 |
+| GET | `/api/users/{id}/common-follows` | 本人与目标成员共同关注，最多50位 |
+| GET | `/api/checkins?month=YYYY-MM` | 本人月日历；按成员与日期去重，连续天数跨月计算；写入改为下节定位签到/签退 |
+| POST | `/api/community/visit` | 主动打开社区时记录当前成员当日访问，同日幂等 |
+| POST / GET | `/api/community/images`、`/api/community/images/{uuid}` | multipart的file上传≤10MB PNG/JPEG / 按当前笔记权限读PNG，no-store |
+| GET | `/api/admin/posts?page=1&size=15` | ADMIN，仅公开且未删除的笔记，包括下架项 |
+| GET | `/api/admin/posts/{id}`、`/api/admin/posts/{id}/audit` | ADMIN，公开正文预览 / 最近50项处理记录 |
+| POST | `/api/admin/posts/{id}/hide` | ADMIN，`{revision,hidden,reason}`，true下架、false恢复，原因必填 |
+| GET | `/api/admin/statistics?days=7/30` | ADMIN，社区趋势与平台启用成员总数，无私人正文 |
+
+visibility为PRIVATE或PUBLIC；公开保存必须publicConsent=true。标题最多160字、正文20万字符、5个20字标签和32张本人附件。默认编辑器选择PRIVATE；社区笔记不会自动加入公共RAG知识库。
+
+社区图片编辑只改变前端流程：选择→本地方向校正/旋转/裁剪/缩放→Canvas生成File→原multipart上传→光标位置插入Markdown。取消无上传，输入仍≤10MiB PNG/JPEG，服务端既有校验、归一化、附件归属和访问权限继续生效，无新接口。详见 [图片编辑](COMMUNITY_IMAGES.md)。
+
+笔记返回author、tags、visibility、hidden、revision、UTC时间、互动计数和本人liked/favorited/following/mine；列表仅含excerpt，详情才含body。撤回、下架、删除及作者停用后，所有列表、图片及互动接口重新按当前权限过滤。统计的visitors.approximate区分HLL近似与投影失败后的数据库精确回退；仅计已登录社区访问。使用与恢复边界见 [M6](M6.md)。
+
+## 定位签到与签退（V16）
+
+| 方法 | 路径 | 权限及行为 |
+| --- | --- | --- |
+| GET | `/api/attendance/me?date=YYYY-MM-DD&before=&size=20` | 仅本人；所选日汇总、当前状态、准确时间线及位置，size≤50 |
+| POST | `/api/attendance/punch`（兼容别名`/api/checkins`） | 本人；完整Punch请求 + Idempotency-Key，要求Origin/CSRF；不得提交目标用户或打卡时间 |
+| GET | `/api/admin/attendance?date=&search=&page=1&size=20` | ADMIN；逐成员状态、时长、最近打卡与定位，按昵称/邮箱搜索 |
+| GET | `/api/admin/attendance/members/{id}?date=&before=&size=20` | ADMIN；该成员的每段签到/签退时间线与定位明细 |
+
+Punch为 `{action:IN|OUT,expectedVersion,expectedSessionId,location,locationConsent:true}`。IN时expectedSessionId=null，OUT必须是当前进行中时段。location成功为 `{status:AVAILABLE,latitude,longitude,accuracyM,capturedAt}`；坐标范围、精度有限值和采样新鲜度均校验。失败为 `{status:UNAVAILABLE,failureCode:PERMISSION_DENIED|POSITION_UNAVAILABLE|TIMEOUT|UNSUPPORTED|INSECURE_CONTEXT,reason}`，原因1～160字，不能夹带伪造坐标。打卡时间由服务器生成；同一请求键重送不重复开/关时段，版本或时段变化返回409。
+
+汇总含state（IN进行中/OUT未进行）、version、activeSession、day、serverNow、periodStart/End、completedMillis/runningMillis/totalMillis、sessions、nextCursor和legacyCheckins。sessions含各自checkIn/checkOut事件（at与location）、dayMillis、fullMillis；当前进行中时checkOut=null。跨夜时逐日裁剪，旧日签到没有定位和签退，不计入时长。规则及边界见 [定位打卡](ATTENDANCE.md)。
 
 ## M5 GPU 观测与预约
 
