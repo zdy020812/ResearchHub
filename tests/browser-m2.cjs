@@ -50,11 +50,7 @@ function rcli(...args) {
     .trim();
 }
 const prefix = env.REDIS_PREFIX || "researchhub:";
-const storage = path.resolve(
-  root,
-  "backend",
-  env.DOCUMENT_STORAGE_ROOT || "../.data/documents",
-);
+const storage = path.resolve(root, "backend", env.DOCUMENT_STORAGE_ROOT || "../.data/documents");
 function cleanup() {
   for (const email of [adminEmail, userEmail]) {
     const uid = sql(`SELECT id FROM app_user WHERE email='${email}'`);
@@ -63,9 +59,7 @@ function cleanup() {
       .split("\n")
       .filter(Boolean);
     for (const id of docs) {
-      const keys = sql(
-        `SELECT object_key FROM document_version WHERE document_id=${Number(id)}`,
-      )
+      const keys = sql(`SELECT object_key FROM document_version WHERE document_id=${Number(id)}`)
         .split("\n")
         .filter(Boolean);
       for (const key of keys) {
@@ -76,11 +70,7 @@ function cleanup() {
       sql(
         `DELETE FROM document_cache_eviction WHERE document_id=${Number(id)};DELETE FROM document_favorite WHERE document_id=${Number(id)};DELETE FROM document_version WHERE document_id=${Number(id)};DELETE FROM audit_log WHERE document_id=${Number(id)};DELETE FROM document WHERE id=${Number(id)}`,
       );
-      for (const key of rcli(
-        "--scan",
-        "--pattern",
-        prefix + `cache:doc:${id}:v:*`,
-      )
+      for (const key of rcli("--scan", "--pattern", prefix + `cache:doc:${id}:v:*`)
         .split("\n")
         .filter(Boolean))
         rcli("DEL", key);
@@ -91,9 +81,7 @@ function cleanup() {
       "DEL",
       set,
       ...tokens.map((t) => prefix + "auth:session:" + t),
-      prefix +
-        "rate:login:email:" +
-        crypto.createHash("sha256").update(email).digest("hex"),
+      prefix + "rate:login:email:" + crypto.createHash("sha256").update(email).digest("hex"),
     );
     sql(
       `DELETE FROM audit_log WHERE actor_id=${Number(uid)} OR target_user_id=${Number(uid)};DELETE FROM app_user WHERE id=${Number(uid)}`,
@@ -111,11 +99,7 @@ function pdf() {
     const pageId = 4 + i * 2,
       landscape = i === 4,
       small = i === 9;
-    const box = landscape
-      ? "0 0 842 595"
-      : small
-        ? "0 0 420 595"
-        : "0 0 595 842";
+    const box = landscape ? "0 0 842 595" : small ? "0 0 420 595" : "0 0 595 842";
     const linkText =
       i === 0
         ? "BT /F1 16 Tf 35 700 Td (Open external reference) Tj 0 -60 Td (Go to page 12) Tj 0 -60 Td (Named destination: page 5) Tj ET"
@@ -148,8 +132,7 @@ function pdf() {
     `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return Buffer.from(output);
 }
-const longHeading =
-  "补充章节 1：" + "长章节标题的完整内容与阅读定位。".repeat(8);
+const longHeading = "补充章节 1：" + "长章节标题的完整内容与阅读定位。".repeat(8);
 const markdown = Buffer.from(
   "# M2 Markdown Preview\n\nSynthetic research note.\n\n| Model | Score |\n| --- | --- |\n| Baseline | 0.8 |\n\n<script>window.__m2Injected = true</script>\n\n![external](https://example.org/m2-external-image.png)\n\n" +
     `[显式目录](#feilun-data-interview) · [旧式目录](#legacy-anchor) · [中文目录](#中文-加粗-标题) · [重复标题目录](#重复标题-1) · [不存在的目录](#missing-target) · [外部参考](${externalLink}) · [相对文件](./other.md) · [危险链接](javascript:alert%281%29)\n\n脚注测试[^note]\n\n` +
@@ -184,10 +167,7 @@ let browser;
 const errors = [];
 (async () => {
   try {
-    const log = fs.openSync(
-      path.join(root, ".run/m2-browser-fixtures.log"),
-      "w",
-    );
+    const log = fs.openSync(path.join(root, ".run/m2-browser-fixtures.log"), "w");
     const javaHome = fs.existsSync("/usr/libexec/java_home")
       ? cp
           .execFileSync("/usr/libexec/java_home", ["-v", "17"], {
@@ -230,23 +210,17 @@ const errors = [];
       });
     }
     const base = "http://127.0.0.1:5174";
-    const out =
-      process.env.BROWSER_OUTPUT_DIR || path.join(root, "docs/images");
+    const out = process.env.BROWSER_OUTPUT_DIR || path.join(root, "docs/images");
     fs.mkdirSync(out, { recursive: true });
-    await user
-      .context()
-      .route("https://example.org/researchhub-preview-link-*", (route) =>
-        route.fulfill({
-          contentType: "text/html",
-          body: "<title>External reference test</title><p>Controlled external destination</p>",
-        }),
-      );
+    await user.context().route("https://example.org/researchhub-preview-link-*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<title>External reference test</title><p>Controlled external destination</p>",
+      }),
+    );
     async function checkExternal(link) {
       const source = user.url();
-      const [popup] = await Promise.all([
-        user.waitForEvent("popup"),
-        link.click(),
-      ]);
+      const [popup] = await Promise.all([user.waitForEvent("popup"), link.click()]);
       await popup.waitForURL(externalLink);
       await popup.getByText("Controlled external destination").waitFor();
       assert.equal(await popup.evaluate(() => window.opener), null);
@@ -260,14 +234,7 @@ const errors = [];
       await page.getByRole("button", { name: "进入工作台" }).click();
       await page.waitForURL("**/dashboard");
     }
-    async function upload(
-      page,
-      title,
-      name,
-      buffer,
-      publicDoc = false,
-      description = "",
-    ) {
+    async function upload(page, title, name, buffer, publicDoc = false, description = "") {
       await page
         .getByRole("button", {
           name: new RegExp(publicDoc ? "导入公共文档" : "上传文档"),
@@ -280,9 +247,7 @@ const errors = [];
         buffer,
       });
       await modal.getByLabel("标题", { exact: true }).fill(title);
-      await modal
-        .getByLabel("作者", { exact: true })
-        .fill("ResearchHub synthetic fixture");
+      await modal.getByLabel("作者", { exact: true }).fill("ResearchHub synthetic fixture");
       await modal.getByLabel("描述", { exact: true }).fill(description);
       const tagInput = modal.getByRole("combobox", { name: "标签" });
       for (const tag of publicDoc
@@ -297,9 +262,7 @@ const errors = [];
       const pending = page.waitForResponse(
         (r) =>
           r.request().method() === "POST" &&
-          r
-            .url()
-            .endsWith(publicDoc ? "/api/admin/documents" : "/api/documents"),
+          r.url().endsWith(publicDoc ? "/api/admin/documents" : "/api/documents"),
       );
       await modal.getByRole("button", { name: "确认上传" }).click();
       const response = await pending;
@@ -317,37 +280,21 @@ const errors = [];
       return c;
     }
     await login(user, userEmail);
-    await user
-      .getByRole("link", { name: "资料库", exact: true })
-      .first()
-      .click();
+    await user.getByRole("link", { name: "资料库", exact: true }).first().click();
     await user.getByText("还没有文档，上传第一篇论文或笔记吧").waitFor();
-    const mdId = await upload(
-      user,
-      "论文阅读笔记",
-      "note.md",
-      markdown,
-      false,
-      fullDescription,
-    );
+    const mdId = await upload(user, "论文阅读笔记", "note.md", markdown, false, fullDescription);
     let note = await card(user, "论文阅读笔记");
     await note.getByRole("button", { name: "收藏", exact: true }).click();
     await note.getByRole("button", { name: "取消收藏", exact: true }).waitFor();
     await note.getByRole("button", { name: /编\s*辑/ }).click();
-    await user
-      .getByRole("dialog")
-      .getByLabel("标题", { exact: true })
-      .fill(editedNoteTitle);
+    await user.getByRole("dialog").getByLabel("标题", { exact: true }).fill(editedNoteTitle);
     await user
       .getByRole("dialog")
       .getByRole("button", { name: /保\s*存/ })
       .click();
     await user.getByRole("dialog").waitFor({ state: "hidden" });
     note = await card(user, editedNoteTitle);
-    await user
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await user.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     // 长描述详情不展开卡片，关闭后保留查询、标签、收藏开关和页面位置。
     const summarySearch = user.getByPlaceholder("搜索标题、作者或描述");
     await summarySearch.fill("论文阅读笔记");
@@ -366,38 +313,26 @@ const errors = [];
       name: "查看完整描述",
       exact: true,
     });
-    await user.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
+    await user.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await readMore.scrollIntoViewIfNeeded();
     const listScroll = await user.evaluate(() => scrollY),
       cardHeight = (await note.boundingBox()).height;
     await readMore.click();
     let details = user.locator(".documentDetailsDrawer");
-    await details
-      .getByRole("heading", { name: editedNoteTitle, exact: true })
-      .waitFor();
-    assert.equal(
-      await details.locator(".documentFullDescription").textContent(),
-      fullDescription,
-    );
+    await details.getByRole("heading", { name: editedNoteTitle, exact: true }).waitFor();
+    assert.equal(await details.locator(".documentFullDescription").textContent(), fullDescription);
     assert.equal(
       await details
         .locator(".documentFullDescription")
         .evaluate((el) => getComputedStyle(el).whiteSpace),
       "pre-wrap",
     );
-    assert.equal(
-      await user.evaluate(() => window.__descriptionInjected),
-      undefined,
-    );
+    assert.equal(await user.evaluate(() => window.__descriptionInjected), undefined);
     const detailBody = details.locator(".ant-drawer-body");
     await detailBody.hover({ position: { x: 80, y: 120 } });
     await user.mouse.wheel(0, 900);
     await user.waitForFunction(
-      () =>
-        document.querySelector(".documentDetailsDrawer .ant-drawer-body")
-          .scrollTop > 0,
+      () => document.querySelector(".documentDetailsDrawer .ant-drawer-body").scrollTop > 0,
     );
     assert.equal(await user.evaluate(() => scrollY), listScroll);
     await detailBody.evaluate((el) => {
@@ -423,23 +358,17 @@ const errors = [];
     assert.ok(Math.abs((await note.boundingBox()).height - cardHeight) < 1);
     assert.equal(await summarySearch.inputValue(), "论文阅读笔记");
     assert.equal(
-      await user
-        .getByRole("switch", { name: "仅看收藏" })
-        .getAttribute("aria-checked"),
+      await user.getByRole("switch", { name: "仅看收藏" }).getAttribute("aria-checked"),
       "true",
     );
     assert.equal(
-      await user
-        .locator(".libraryTools .ant-select-selection-item")
-        .textContent(),
+      await user.locator(".libraryTools .ant-select-selection-item").textContent(),
       "RAG",
     );
     await user.setViewportSize({ width: 390, height: 844 });
     await readMore.click();
     details = user.locator(".documentDetailsDrawer");
-    await details
-      .getByRole("heading", { name: editedNoteTitle, exact: true })
-      .waitFor();
+    await details.getByRole("heading", { name: editedNoteTitle, exact: true }).waitFor();
     await details.evaluate((el) =>
       Promise.all(
         el
@@ -448,22 +377,15 @@ const errors = [];
           .map((a) => a.finished.catch(() => {})),
       ),
     );
+    assert.ok(await details.evaluate((el) => el.classList.contains("ant-drawer-bottom")));
+    assert.equal(await details.locator(".documentFullDescription").textContent(), fullDescription);
     assert.ok(
-      await details.evaluate((el) =>
-        el.classList.contains("ant-drawer-bottom"),
-      ),
-    );
-    assert.equal(
-      await details.locator(".documentFullDescription").textContent(),
-      fullDescription,
-    );
-    assert.ok(
-      await details
-        .locator(".ant-drawer-body")
-        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      await details.locator(".ant-drawer-body").evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
     await user.waitForFunction(() => {
-      const footer = document.querySelector(".documentDetailsDrawer .ant-drawer-footer")?.getBoundingClientRect();
+      const footer = document
+        .querySelector(".documentDetailsDrawer .ant-drawer-footer")
+        ?.getBoundingClientRect();
       return footer && footer.top >= 0 && footer.bottom <= window.innerHeight + 1;
     });
     await user.screenshot({
@@ -471,16 +393,10 @@ const errors = [];
     });
     await user.setViewportSize({ width: 1440, height: 1000 });
     await user.waitForFunction(() =>
-      document
-        .querySelector(".documentDetailsDrawer")
-        .classList.contains("ant-drawer-right"),
+      document.querySelector(".documentDetailsDrawer").classList.contains("ant-drawer-right"),
     );
-    await details
-      .getByRole("button", { name: "预览原文", exact: true })
-      .click();
-    await user
-      .getByRole("heading", { name: "M2 Markdown Preview", exact: true })
-      .waitFor();
+    await details.getByRole("button", { name: "预览原文", exact: true }).click();
+    await user.getByRole("heading", { name: "M2 Markdown Preview", exact: true }).waitFor();
     assert.equal(await user.evaluate(() => window.__m2Injected), undefined);
     assert.equal(external.length, 0);
     const originalUrl = user.url();
@@ -493,23 +409,14 @@ const errors = [];
     await outline.getByRole("navigation", { name: "文档目录" }).waitFor();
     assert.equal(await outline.getByRole("button").count(), 40);
     assert.equal(
-      await outline
-        .getByRole("button", { name: longHeading, exact: true })
-        .getAttribute("title"),
+      await outline.getByRole("button", { name: longHeading, exact: true }).getAttribute("title"),
       longHeading,
     );
     assert.equal(
-      await outline
-        .getByRole("button", { name: "代码里的标题不进目录", exact: true })
-        .count(),
+      await outline.getByRole("button", { name: "代码里的标题不进目录", exact: true }).count(),
       0,
     );
-    assert.equal(
-      await outline
-        .getByRole("button", { name: "Footnotes", exact: true })
-        .count(),
-      0,
-    );
+    assert.equal(await outline.getByRole("button", { name: "Footnotes", exact: true }).count(), 0);
     assert.equal(
       await outline
         .getByRole("button", { name: "三级章节", exact: true })
@@ -525,115 +432,79 @@ const errors = [];
     async function waitForMarkdownPosition(target) {
       await user.waitForFunction((selector) => {
         const destination = document.querySelector(selector);
-        const body = document.querySelector(
-          ".markdownPreviewDrawer .ant-drawer-body",
-        );
+        const body = document.querySelector(".markdownPreviewDrawer .ant-drawer-body");
         const inset =
-          (document
-            .querySelector(".markdownMobileTools")
-            ?.getBoundingClientRect().height || 0) + 16;
+          (document.querySelector(".markdownMobileTools")?.getBoundingClientRect().height || 0) +
+          16;
         if (!destination || !body) return false;
-        const offset =
-          destination.getBoundingClientRect().top -
-          body.getBoundingClientRect().top;
+        const offset = destination.getBoundingClientRect().top - body.getBoundingClientRect().top;
         const wanted = Math.max(
           0,
-          Math.min(
-            body.scrollHeight - body.clientHeight,
-            body.scrollTop + offset - inset,
-          ),
+          Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + offset - inset),
         );
-        return (
-          Math.abs(body.scrollTop - wanted) < 3 &&
-          offset >= 0 &&
-          offset < body.clientHeight
-        );
+        return Math.abs(body.scrollTop - wanted) < 3 && offset >= 0 && offset < body.clientHeight;
       }, target);
     }
-    await outline
-      .getByRole("button", { name: "旧式锚点对应正文", exact: true })
-      .focus();
+    await outline.getByRole("button", { name: "旧式锚点对应正文", exact: true }).focus();
     await user.keyboard.press("Enter");
-    await waitForMarkdownPosition(
-      'h2[data-markdown-anchor="旧式锚点对应正文"]',
-    );
+    await waitForMarkdownPosition('h2[data-markdown-anchor="旧式锚点对应正文"]');
     await user.waitForFunction(
       () =>
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent === "旧式锚点对应正文",
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent ===
+        "旧式锚点对应正文",
     );
     // 正文独立滚动时，目录高亮必须自行跟随。
-    await user
-      .locator('h2[data-markdown-anchor="中文-加粗-标题"]')
-      .evaluate((element) => {
-        const body = element.closest(".ant-drawer-body");
-        body.scrollTo({
-          top:
-            body.scrollTop +
-            element.getBoundingClientRect().top -
-            body.getBoundingClientRect().top -
-            16,
-          behavior: "instant",
-        });
+    await user.locator('h2[data-markdown-anchor="中文-加粗-标题"]').evaluate((element) => {
+      const body = element.closest(".ant-drawer-body");
+      body.scrollTo({
+        top:
+          body.scrollTop +
+          element.getBoundingClientRect().top -
+          body.getBoundingClientRect().top -
+          16,
+        behavior: "instant",
       });
+    });
     await user.waitForFunction(
       () =>
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent === "中文 加粗 标题",
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent ===
+        "中文 加粗 标题",
     );
     const readerBody = user.locator(".markdownPreviewDrawer .ant-drawer-body");
-    const readerBeforeTocScroll = await readerBody.evaluate(
-      (element) => element.scrollTop,
-    );
+    const readerBeforeTocScroll = await readerBody.evaluate((element) => element.scrollTop);
     await outline.getByRole("navigation").hover();
     await user.mouse.wheel(0, 800);
-    await user.waitForFunction(
-      () => document.querySelector(".markdownTocList").scrollTop > 50,
-    );
+    await user.waitForFunction(() => document.querySelector(".markdownTocList").scrollTop > 50);
     assert.ok(
       Math.abs(
-        (await readerBody.evaluate((element) => element.scrollTop)) -
-          readerBeforeTocScroll,
+        (await readerBody.evaluate((element) => element.scrollTop)) - readerBeforeTocScroll,
       ) < 2,
     );
-    await user
-      .locator('h2[data-markdown-anchor="补充章节-30"]')
-      .evaluate((element) => {
-        const body = element.closest(".ant-drawer-body");
-        body.scrollTo({ top: body.scrollHeight, behavior: "instant" });
-      });
+    await user.locator('h2[data-markdown-anchor="补充章节-30"]').evaluate((element) => {
+      const body = element.closest(".ant-drawer-body");
+      body.scrollTo({ top: body.scrollHeight, behavior: "instant" });
+    });
     await user.waitForFunction(() => {
-      const selected = document.querySelector(
-        '.markdownToc [aria-current="location"]',
-      );
+      const selected = document.querySelector('.markdownToc [aria-current="location"]');
       const list = document.querySelector(".markdownTocList");
-      if (!selected || !list || selected.textContent !== "补充章节 30")
-        return false;
+      if (!selected || !list || selected.textContent !== "补充章节 30") return false;
       const item = selected.getBoundingClientRect(),
         parent = list.getBoundingClientRect();
       return item.top >= parent.top - 1 && item.bottom <= parent.bottom + 1;
     });
-    await outline
-      .getByRole("button", { name: "补充章节 30", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "补充章节 30", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-30"]');
     await user.waitForFunction(
       () =>
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent === "补充章节 30",
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent ===
+        "补充章节 30",
     );
-    await outline
-      .getByRole("button", { name: "M2 Markdown Preview", exact: true })
-      .click();
-    await waitForMarkdownPosition(
-      'h1[data-markdown-anchor="m2-markdown-preview"]',
-    );
+    await outline.getByRole("button", { name: "M2 Markdown Preview", exact: true }).click();
+    await waitForMarkdownPosition('h1[data-markdown-anchor="m2-markdown-preview"]');
     await user.screenshot({ path: path.join(out, "markdown-toc-desktop.png") });
     async function startNavigationTrace() {
       await user.evaluate(() => {
-        const body = document.querySelector(
-          ".markdownPreviewDrawer .ant-drawer-body",
-        );
+        const body = document.querySelector(".markdownPreviewDrawer .ant-drawer-body");
         const list = document.querySelector(".markdownTocList");
         const trace = (window.__readerNavigationTrace = {
           selections: [],
@@ -641,11 +512,8 @@ const errors = [];
           start: body.scrollTop,
         });
         const record = () => {
-          const label = list.querySelector(
-            '[aria-current="location"]',
-          )?.textContent;
-          if (label && trace.selections.at(-1) !== label)
-            trace.selections.push(label);
+          const label = list.querySelector('[aria-current="location"]')?.textContent;
+          if (label && trace.selections.at(-1) !== label) trace.selections.push(label);
         };
         const observer = new MutationObserver(record);
         observer.observe(list, {
@@ -677,24 +545,17 @@ const errors = [];
       );
       return user.evaluate(() => window.__stopReaderTrace());
     }
-    await outline
-      .getByRole("button", { name: "补充章节 7", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "补充章节 7", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-7"]');
     await startNavigationTrace();
-    await outline
-      .getByRole("button", { name: "补充章节 16", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "补充章节 16", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-16"]');
     const distantTrace = await finishNavigationTrace();
     assert.deepEqual(distantTrace.selections, ["补充章节 16"]);
-    const distantEnd = await readerBody.evaluate(
-      (element) => element.scrollTop,
-    );
+    const distantEnd = await readerBody.evaluate((element) => element.scrollTop);
     assert.equal(
       distantTrace.positions.some(
-        (position) =>
-          position > distantTrace.start + 2 && position < distantEnd - 2,
+        (position) => position > distantTrace.start + 2 && position < distantEnd - 2,
       ),
       false,
     );
@@ -702,33 +563,25 @@ const errors = [];
     await user.mouse.wheel(0, 220);
     await user.waitForFunction(
       () =>
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent !== "补充章节 16",
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent !==
+        "补充章节 16",
     );
-    await outline
-      .getByRole("button", { name: "中文 加粗 标题", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "中文 加粗 标题", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
     await startNavigationTrace();
-    await outline
-      .getByRole("button", { name: "重复标题", exact: true })
-      .first()
-      .click();
+    await outline.getByRole("button", { name: "重复标题", exact: true }).first().click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="重复标题"]');
     const nearbyTrace = await finishNavigationTrace();
     assert.deepEqual(nearbyTrace.selections, ["重复标题"]);
     const nearbyEnd = await readerBody.evaluate((element) => element.scrollTop);
     assert.ok(
       nearbyTrace.positions.some(
-        (position) =>
-          position > nearbyTrace.start + 1 && position < nearbyEnd - 1,
+        (position) => position > nearbyTrace.start + 1 && position < nearbyEnd - 1,
       ),
     );
     await startNavigationTrace();
     await user.evaluate(() => {
-      const buttons = Array.from(
-        document.querySelectorAll(".markdownToc button"),
-      );
+      const buttons = Array.from(document.querySelectorAll(".markdownToc button"));
       buttons.find((button) => button.textContent === "中文 加粗 标题").click();
       requestAnimationFrame(() =>
         buttons.find((button) => button.textContent === "补充章节 25").click(),
@@ -737,15 +590,11 @@ const errors = [];
     await waitForMarkdownPosition('h2[data-markdown-anchor="补充章节-25"]');
     const rapidTrace = await finishNavigationTrace();
     assert.ok(
-      rapidTrace.selections.every((label) =>
-        ["中文 加粗 标题", "补充章节 25"].includes(label),
-      ),
+      rapidTrace.selections.every((label) => ["中文 加粗 标题", "补充章节 25"].includes(label)),
     );
     assert.equal(rapidTrace.selections.at(-1), "补充章节 25");
     // 正文滚轮打断短距离动画后，不得继续吸回原目标，且恢复实际章节高亮。
-    await outline
-      .getByRole("button", { name: "中文 加粗 标题", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "中文 加粗 标题", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
     await user.locator(".markdownPreview").hover();
     await startNavigationTrace();
@@ -757,15 +606,12 @@ const errors = [];
     // 检查输入接管后的实际可见章节，不把滚轮增量写死为特定像素。
     await user.waitForFunction(() =>
       ["旧式锚点对应正文", "中文 加粗 标题"].includes(
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent,
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent,
       ),
     );
     const wheelTrace = await finishNavigationTrace();
     assert.notEqual(wheelTrace.selections.at(-1), "重复标题");
-    await outline
-      .getByRole("button", { name: "中文 加粗 标题", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "中文 加粗 标题", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
     await startNavigationTrace();
     await outline
@@ -775,32 +621,23 @@ const errors = [];
     await user.keyboard.press("PageUp");
     await user.waitForFunction(() =>
       ["旧式锚点对应正文", "中文 加粗 标题"].includes(
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent,
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent,
       ),
     );
     const keyboardTrace = await finishNavigationTrace();
     assert.notEqual(keyboardTrace.selections.at(-1), "重复标题");
     await user.emulateMedia({ reducedMotion: "reduce" });
-    await outline
-      .getByRole("button", { name: "中文 加粗 标题", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "中文 加粗 标题", exact: true }).click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
     await startNavigationTrace();
-    await outline
-      .getByRole("button", { name: "重复标题", exact: true })
-      .first()
-      .click();
+    await outline.getByRole("button", { name: "重复标题", exact: true }).first().click();
     await waitForMarkdownPosition('h2[data-markdown-anchor="重复标题"]');
     const reducedTrace = await finishNavigationTrace();
     assert.deepEqual(reducedTrace.selections, ["重复标题"]);
-    const reducedEnd = await readerBody.evaluate(
-      (element) => element.scrollTop,
-    );
+    const reducedEnd = await readerBody.evaluate((element) => element.scrollTop);
     assert.equal(
       reducedTrace.positions.some(
-        (position) =>
-          position > reducedTrace.start + 1 && position < reducedEnd - 1,
+        (position) => position > reducedTrace.start + 1 && position < reducedEnd - 1,
       ),
       false,
     );
@@ -815,26 +652,12 @@ const errors = [];
       assert.equal(navigations, 0);
       assert.equal(user.context().pages().length, originalTabCount);
     }
-    await checkMarkdownJump(
-      "显式目录",
-      '[data-markdown-anchor="feilun-data-interview"]',
-    );
+    await checkMarkdownJump("显式目录", '[data-markdown-anchor="feilun-data-interview"]');
     await user.screenshot({ path: path.join(out, "markdown-anchor-jump.png") });
-    await checkMarkdownJump(
-      "旧式目录",
-      '[data-markdown-anchor="legacy-anchor"]',
-    );
-    await checkMarkdownJump(
-      "中文目录",
-      '[data-markdown-anchor="中文-加粗-标题"]',
-    );
-    await checkMarkdownJump(
-      "重复标题目录",
-      '[data-markdown-anchor="重复标题-1"]',
-    );
-    await user
-      .locator('.markdownPreview a[href="#user-content-fn-note"]')
-      .click();
+    await checkMarkdownJump("旧式目录", '[data-markdown-anchor="legacy-anchor"]');
+    await checkMarkdownJump("中文目录", '[data-markdown-anchor="中文-加粗-标题"]');
+    await checkMarkdownJump("重复标题目录", '[data-markdown-anchor="重复标题-1"]');
+    await user.locator('.markdownPreview a[href="#user-content-fn-note"]').click();
     await user.locator("#user-content-fn-note").waitFor();
     assert.equal(user.url(), originalUrl);
     await user.locator(".markdownPreview a[data-footnote-backref]").click();
@@ -848,51 +671,30 @@ const errors = [];
       .locator(".markdownPreview")
       .getByRole("link", { name: "相对文件", exact: true })
       .click();
-    await user
-      .getByText("此链接无法在当前文档中打开", { exact: true })
-      .waitFor();
+    await user.getByText("此链接无法在当前文档中打开", { exact: true }).waitFor();
     await user
       .locator(".markdownPreview")
       .getByRole("link", { name: "危险链接", exact: true })
       .click();
     assert.equal(await user.evaluate(() => window.__m2Injected), undefined);
-    assert.equal(
-      await user.locator('[data-markdown-anchor="unsafe-anchor"]').count(),
-      0,
-    );
+    assert.equal(await user.locator('[data-markdown-anchor="unsafe-anchor"]').count(), 0);
     await checkExternal(
-      user
-        .locator(".markdownPreview")
-        .getByRole("link", { name: "外部参考", exact: true }),
+      user.locator(".markdownPreview").getByRole("link", { name: "外部参考", exact: true }),
     );
     assert.equal(navigations, 0);
     await user.setViewportSize({ width: 390, height: 844 });
-    await checkMarkdownJump(
-      "显式目录",
-      '[data-markdown-anchor="feilun-data-interview"]',
-    );
-    await user
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await checkMarkdownJump("显式目录", '[data-markdown-anchor="feilun-data-interview"]');
+    await user.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await user.screenshot({
       path: path.join(out, "markdown-anchor-mobile.png"),
     });
     assert.equal(await outline.count(), 0);
-    await user
-      .getByRole("button", { name: "打开文档目录", exact: true })
-      .click();
+    await user.getByRole("button", { name: "打开文档目录", exact: true }).click();
     const mobileOutline = user.locator(".markdownTocDrawer");
     await mobileOutline.getByRole("navigation", { name: "文档目录" }).waitFor();
     await user.waitForFunction(() => {
-      const panel = document
-        .querySelector(".markdownTocDrawer")
-        ?.getBoundingClientRect();
-      return (
-        panel &&
-        Math.abs(panel.bottom - window.innerHeight) < 2 &&
-        panel.height > 200
-      );
+      const panel = document.querySelector(".markdownTocDrawer")?.getBoundingClientRect();
+      return panel && Math.abs(panel.bottom - window.innerHeight) < 2 && panel.height > 200;
     });
     assert.equal(
       await user.locator(".markdownPreviewDrawer").evaluate((element) => {
@@ -901,14 +703,9 @@ const errors = [];
       }),
       true,
     );
-    assert.equal(
-      await mobileOutline.getByRole("navigation").getByRole("button").count(),
-      40,
-    );
+    assert.equal(await mobileOutline.getByRole("navigation").getByRole("button").count(), 40);
     await user.screenshot({ path: path.join(out, "markdown-toc-mobile.png") });
-    await mobileOutline
-      .getByRole("button", { name: "中文 加粗 标题", exact: true })
-      .click();
+    await mobileOutline.getByRole("button", { name: "中文 加粗 标题", exact: true }).click();
     await mobileOutline.waitFor({ state: "hidden" });
     await waitForMarkdownPosition('h2[data-markdown-anchor="中文-加粗-标题"]');
     assert.equal(
@@ -917,16 +714,12 @@ const errors = [];
         .evaluate(
           (element) =>
             element.getBoundingClientRect().top >=
-            document
-              .querySelector(".markdownMobileTools")
-              .getBoundingClientRect().bottom,
+            document.querySelector(".markdownMobileTools").getBoundingClientRect().bottom,
         ),
       true,
     );
     assert.equal(user.url(), originalUrl);
-    await user
-      .getByRole("button", { name: "打开文档目录", exact: true })
-      .click();
+    await user.getByRole("button", { name: "打开文档目录", exact: true }).click();
     await mobileOutline.waitFor();
     await user.keyboard.press("Escape");
     await mobileOutline.waitFor({ state: "hidden" });
@@ -952,34 +745,26 @@ const errors = [];
       });
     await user.route(contentPattern, contentFixture);
     await note.getByRole("button", { name: /预\s*览/ }).click();
-    await user
-      .locator(".markdownPreview")
-      .getByText(fixtureText, { exact: true })
-      .waitFor();
+    await user.locator(".markdownPreview").getByText(fixtureText, { exact: true }).waitFor();
     assert.equal(await user.locator(".markdownToc").count(), 0);
     assert.equal(await user.locator(".markdownReaderLayout.hasToc").count(), 0);
     await user.locator(".markdownPreviewDrawer .ant-drawer-close").click();
     await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
-    fixtureText =
-      "### 从三级标题开始\n\n短文档内容。\n\n##### 五级标题\n\n短文档结尾。";
+    fixtureText = "### 从三级标题开始\n\n短文档内容。\n\n##### 五级标题\n\n短文档结尾。";
     await note.getByRole("button", { name: /预\s*览/ }).click();
     await user.locator(".markdownPreview h3").waitFor();
-    await outline
-      .getByRole("button", { name: "从三级标题开始", exact: true })
-      .waitFor();
+    await outline.getByRole("button", { name: "从三级标题开始", exact: true }).waitFor();
     await user.waitForFunction(
       () =>
-        document.querySelector('.markdownToc [aria-current="location"]')
-          ?.textContent === "从三级标题开始",
+        document.querySelector('.markdownToc [aria-current="location"]')?.textContent ===
+        "从三级标题开始",
     );
     assert.equal(await outline.getByRole("button").count(), 2);
     const padding = await outline
       .getByRole("button", { name: "从三级标题开始", exact: true })
       .evaluate((element) => getComputedStyle(element).paddingLeft);
     assert.equal(padding, "12px");
-    await outline
-      .getByRole("button", { name: "五级标题", exact: true })
-      .click();
+    await outline.getByRole("button", { name: "五级标题", exact: true }).click();
     assert.equal(
       await outline
         .getByRole("button", { name: "五级标题", exact: true })
@@ -990,9 +775,7 @@ const errors = [];
     await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
     fixtureText = null;
     await note.getByRole("button", { name: /预\s*览/ }).click();
-    await user
-      .getByText("正文加载失败，请关闭后重试", { exact: true })
-      .waitFor();
+    await user.getByText("正文加载失败，请关闭后重试", { exact: true }).waitFor();
     assert.equal(await user.locator(".markdownToc").count(), 0);
     await user.locator(".markdownPreviewDrawer .ant-drawer-close").click();
     await user.locator(".markdownPreviewDrawer").waitFor({ state: "hidden" });
@@ -1011,12 +794,7 @@ const errors = [];
       "用于验证连续阅读的简短描述。",
     );
     const paper = await card(user, "实验方法论文（PDF）");
-    assert.equal(
-      await paper
-        .getByRole("button", { name: "查看完整描述", exact: true })
-        .count(),
-      0,
-    );
+    assert.equal(await paper.getByRole("button", { name: "查看完整描述", exact: true }).count(), 0);
     await user.screenshot({ path: path.join(out, "m2-private-library.png") });
     await paper.getByRole("button", { name: /预\s*览/ }).click();
     const region = user.getByRole("region", { name: "PDF 连续阅读区" });
@@ -1025,9 +803,7 @@ const errors = [];
       .locator('.pdfPage[data-page-number="1"] .pdfPageLoading')
       .waitFor({ state: "hidden" });
     assert.ok((await user.locator(".pdfPage").count()) < 12);
-    const links = user.locator(
-      '.pdfPage[data-page-number="1"] .pdfLinkAnnotation',
-    );
+    const links = user.locator('.pdfPage[data-page-number="1"] .pdfLinkAnnotation');
     assert.equal(await links.count(), 3); // javascript URL 不生成可点击区域。
     await checkExternal(links.first());
     await links.nth(1).click();
@@ -1040,9 +816,7 @@ const errors = [];
     await user.getByText("当前第 5 / 12 页", { exact: true }).waitFor();
     await jumpInput.fill("6");
     await jumpInput.press("Enter");
-    const rotatedLink = user.locator(
-      '.pdfPage[data-page-number="6"] .pdfLinkAnnotation',
-    );
+    const rotatedLink = user.locator('.pdfPage[data-page-number="6"] .pdfLinkAnnotation');
     await rotatedLink.waitFor();
     await user
       .locator('.pdfPage[data-page-number="6"] .pdfPageLoading')
@@ -1050,10 +824,7 @@ const errors = [];
     const box = await rotatedLink.boundingBox();
     assert.ok(box.height > box.width); // 90° 旋转后的标注坐标也随页面旋转。
     await checkExternal(rotatedLink);
-    await user
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await user.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await user.screenshot({ path: path.join(out, "pdf-link-annotation.png") });
     await user.setViewportSize({ width: 390, height: 844 });
     await rotatedLink.waitFor();
@@ -1068,19 +839,13 @@ const errors = [];
     await user.getByText("当前第 1 / 12 页", { exact: true }).waitFor();
     await user.waitForFunction(() => {
       const toolbar = document.querySelector(".pdfToolbar");
-      const canvas = document.querySelector(
-        '.pdfPage[data-page-number="1"] canvas',
-      );
+      const canvas = document.querySelector('.pdfPage[data-page-number="1"] canvas');
       return (
-        toolbar?.getBoundingClientRect().height < 60 &&
-        canvas?.getBoundingClientRect().width > 800
+        toolbar?.getBoundingClientRect().height < 60 && canvas?.getBoundingClientRect().width > 800
       );
     });
     await user.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     const toolbarTop = await user
       .locator(".pdfToolbar")
@@ -1088,15 +853,12 @@ const errors = [];
     await region.hover();
     await user.mouse.wheel(0, 1150);
     await user.waitForFunction(() =>
-      /当前第 [2-9]/.test(
-        document.querySelector(".pdfCurrentPage")?.textContent || "",
-      ),
+      /当前第 [2-9]/.test(document.querySelector(".pdfCurrentPage")?.textContent || ""),
     );
     assert.ok(
       Math.abs(
-        (await user
-          .locator(".pdfToolbar")
-          .evaluate((el) => el.getBoundingClientRect().top)) - toolbarTop,
+        (await user.locator(".pdfToolbar").evaluate((el) => el.getBoundingClientRect().top)) -
+          toolbarTop,
       ) < 2,
     );
     const pageInput = user.getByRole("spinbutton", { name: "PDF 页码" });
@@ -1106,15 +868,9 @@ const errors = [];
     await user
       .locator('.pdfPage[data-page-number="12"] .pdfPageLoading')
       .waitFor({ state: "hidden" });
-    assert.equal(
-      await user.locator('.pdfPage[data-page-number="1"]').count(),
-      0,
-    );
+    assert.equal(await user.locator('.pdfPage[data-page-number="1"]').count(), 0);
     assert.ok((await user.locator(".pdfPage").count()) < 12);
-    await user
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await user.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await user.screenshot({
       path: path.join(out, "pdf-continuous-reading.png"),
     });
@@ -1132,21 +888,13 @@ const errors = [];
       .waitFor({ state: "hidden" });
     await user.setViewportSize({ width: 390, height: 844 });
     await user.waitForFunction(() => {
-      const panel = document
-        .querySelector(".ant-drawer-content")
-        ?.getBoundingClientRect();
+      const panel = document.querySelector(".ant-drawer-content")?.getBoundingClientRect();
       return panel && panel.left >= -1 && panel.right <= window.innerWidth + 1;
     });
     await user.waitForFunction(() => {
-      const canvas = document.querySelector(
-        '.pdfPage[data-page-number="5"] canvas',
-      );
+      const canvas = document.querySelector('.pdfPage[data-page-number="5"] canvas');
       const region = document.querySelector(".pdfScroll");
-      return (
-        canvas &&
-        region &&
-        canvas.getBoundingClientRect().width <= region.clientWidth
-      );
+      return canvas && region && canvas.getBoundingClientRect().width <= region.clientWidth;
     });
     await pageInput.fill("12");
     await user.getByRole("button", { name: /跳\s*转/ }).click();
@@ -1169,17 +917,12 @@ const errors = [];
     await user.locator(".ant-drawer-content").waitFor({ state: "hidden" });
     const tagSearch = user.getByRole("combobox", { name: "按标签筛选" });
     await tagSearch.click();
-    let dropdown = user.locator(
-      ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
-    );
+    let dropdown = user.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
     await dropdown
       .locator(".ant-select-item-option-content")
       .filter({ hasText: /^PDF标签$/ })
       .waitFor();
-    await dropdown
-      .locator(".ant-select-item-option-content")
-      .filter({ hasText: /^RAG$/ })
-      .click();
+    await dropdown.locator(".ant-select-item-option-content").filter({ hasText: /^RAG$/ }).click();
     await paper.waitFor({ state: "hidden" });
     await card(user, editedNoteTitle);
     await user.locator(".libraryTools .ant-select").hover();
@@ -1187,9 +930,7 @@ const errors = [];
     await card(user, "实验方法论文（PDF）");
     await tagSearch.click();
     await tagSearch.fill("PDF");
-    dropdown = user.locator(
-      ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
-    );
+    dropdown = user.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
     await dropdown
       .locator(".ant-select-item-option-content")
       .filter({ hasText: /^PDF标签$/ })
@@ -1207,29 +948,15 @@ const errors = [];
       .filter({ hasText: /^RAG$/ })
       .waitFor();
     await dropdown.evaluate((el) =>
-      Promise.all(
-        el
-          .getAnimations()
-          .map((animation) => animation.finished.catch(() => {})),
-      ),
+      Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))),
     );
     await user.screenshot({ path: path.join(out, "library-tag-dropdown.png") });
     await tagSearch.press("Escape");
     await login(admin, adminEmail);
     await admin.goto(base + "/admin/library");
-    await admin
-      .getByRole("heading", { name: "公共知识库管理", exact: true })
-      .waitFor();
-    assert.equal(
-      (await admin.request.get(base + `/api/documents/${mdId}`)).status(),
-      404,
-    );
-    assert.equal(
-      (
-        await admin.request.get(base + `/api/documents/${mdId}/content`)
-      ).status(),
-      404,
-    );
+    await admin.getByRole("heading", { name: "公共知识库管理", exact: true }).waitFor();
+    assert.equal((await admin.request.get(base + `/api/documents/${mdId}`)).status(), 404);
+    assert.equal((await admin.request.get(base + `/api/documents/${mdId}/content`)).status(), 404);
     const publicId = await upload(
       admin,
       "公共科研资料",
@@ -1239,16 +966,10 @@ const errors = [];
       fullDescription,
     );
     let publicCard = await card(admin, "公共科研资料");
-    await publicCard
-      .getByRole("button", { name: "查看完整描述", exact: true })
-      .click();
-    await admin
-      .locator(".documentDetailsDrawer .documentFullDescription")
-      .waitFor();
+    await publicCard.getByRole("button", { name: "查看完整描述", exact: true }).click();
+    await admin.locator(".documentDetailsDrawer .documentFullDescription").waitFor();
     assert.equal(
-      await admin
-        .locator(".documentDetailsDrawer .documentFullDescription")
-        .textContent(),
+      await admin.locator(".documentDetailsDrawer .documentFullDescription").textContent(),
       fullDescription,
     );
     await admin
@@ -1260,25 +981,17 @@ const errors = [];
     await admin.screenshot({ path: path.join(out, "m2-public-admin.png") });
     await user.getByRole("tab", { name: "公共知识库", exact: true }).click();
     const visiblePublic = await card(user, "公共科研资料");
-    await visiblePublic
-      .getByRole("button", { name: "查看完整描述", exact: true })
-      .click();
-    await user
-      .locator(".documentDetailsDrawer .documentFullDescription")
-      .waitFor();
+    await visiblePublic.getByRole("button", { name: "查看完整描述", exact: true }).click();
+    await user.locator(".documentDetailsDrawer .documentFullDescription").waitFor();
     assert.equal(
-      await user
-        .locator(".documentDetailsDrawer .documentFullDescription")
-        .textContent(),
+      await user.locator(".documentDetailsDrawer .documentFullDescription").textContent(),
       fullDescription,
     );
     await user.keyboard.press("Escape");
     await user.locator(".documentDetailsDrawer").waitFor({ state: "hidden" });
     await user.screenshot({ path: path.join(out, "m2-public-library.png") });
     await tagSearch.click();
-    dropdown = user.locator(
-      ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
-    );
+    dropdown = user.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
     await dropdown
       .locator(".ant-select-item-option-content")
       .filter({ hasText: /^公共标签$/ })
@@ -1296,18 +1009,14 @@ const errors = [];
     await admin.getByRole("button", { name: /确\s*认/, exact: true }).click();
     await publicCard.getByText("已下架", { exact: true }).waitFor();
     assert.equal(
-      (
-        await user.request.get(base + `/api/documents/${publicId}/content`)
-      ).status(),
+      (await user.request.get(base + `/api/documents/${publicId}/content`)).status(),
       404,
     );
     await publicCard.getByRole("button", { name: /发\s*布/ }).click();
     await admin.getByRole("button", { name: /确\s*认/, exact: true }).click();
     await publicCard.getByRole("button", { name: /下\s*架/ }).waitFor();
     assert.equal(
-      (
-        await user.request.get(base + `/api/documents/${publicId}/content`)
-      ).status(),
+      (await user.request.get(base + `/api/documents/${publicId}/content`)).status(),
       200,
     );
     await user.getByRole("tab", { name: "我的文档" }).click();
@@ -1318,16 +1027,9 @@ const errors = [];
       .getByRole("button", { name: /删\s*除/ })
       .click();
     await note.waitFor({ state: "hidden" });
-    assert.equal(
-      (
-        await user.request.get(base + `/api/documents/${mdId}/content`)
-      ).status(),
-      404,
-    );
+    assert.equal((await user.request.get(base + `/api/documents/${mdId}/content`)).status(), 404);
     await tagSearch.click();
-    dropdown = user.locator(
-      ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
-    );
+    dropdown = user.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
     await dropdown
       .locator(".ant-select-item-option-content")
       .filter({ hasText: /^PDF标签$/ })

@@ -1,9 +1,16 @@
+/**
+ * 文档完整描述面板。按当前资料ID读取详情，保留列表本身的筛选和滚动状态。
+ * 桌面侧边展示、手机底部展示；打开原文时通过回调衔接现有预览。
+ */
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Drawer, Space, Spin, Tag, Typography } from "antd";
 import { ReadOutlined } from "@ant-design/icons";
 import { api } from "../api";
 import type { DocumentView } from "./documents";
 
+/**
+ * 渲染DocumentDetails组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function DocumentDetails({
   id,
   onClose,
@@ -17,9 +24,7 @@ export default function DocumentDetails({
     [view, setView] = useState<DocumentView>(),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
-  const [mobile, setMobile] = useState(
-    () => window.matchMedia("(max-width: 600px)").matches,
-  );
+  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 600px)").matches);
   const nextAction = useRef<"close" | "preview">("close");
   useEffect(() => {
     const media = window.matchMedia("(max-width: 600px)");
@@ -46,6 +51,9 @@ export default function DocumentDetails({
     };
   }, [id, retry]);
   const d = view?.document;
+  /**
+   * 清理当前弹窗/面板状态并交还控制给父组件。
+   */
   function close(preview = false) {
     if (!open) return;
     nextAction.current = preview ? "preview" : "close";
@@ -88,9 +96,7 @@ export default function DocumentDetails({
           showIcon
           message="暂时无法读取文档详情"
           description={error}
-          action={
-            <Button onClick={() => setRetry((value) => value + 1)}>重试</Button>
-          }
+          action={<Button onClick={() => setRetry((value) => value + 1)}>重试</Button>}
         />
       ) : !d ? (
         <div className="documentDetailsLoading">
@@ -122,14 +128,11 @@ export default function DocumentDetails({
           )}
           <section className="documentDetailsSection" aria-label="完整描述">
             <Typography.Title level={5}>描述</Typography.Title>
-            <div className="documentFullDescription">
-              {d.description || "暂无描述"}
-            </div>
+            <div className="documentFullDescription">{d.description || "暂无描述"}</div>
           </section>
           <div className="documentDetailsFile">
             {d.format}
-            {d.pageCount ? ` · ${d.pageCount} 页` : ""} ·{" "}
-            {(d.sizeBytes / 1024).toFixed(1)} KB
+            {d.pageCount ? ` · ${d.pageCount} 页` : ""} · {(d.sizeBytes / 1024).toFixed(1)} KB
           </div>
         </>
       )}

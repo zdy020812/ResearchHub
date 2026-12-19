@@ -17,7 +17,9 @@
     "test:m3a": "node ../tests/browser-m3a.cjs",
     "test:sse": "node --test ../tests/sse.test.cjs",
     "test:m3b": "node ../tests/browser-m3b.cjs",
-    "test:m4": "node ../tests/browser-m4.cjs"
+    "test:m4": "node ../tests/browser-m4.cjs",
+    "format": "prettier --ignore-path ../.prettierignore --write \"src/**/*.{ts,tsx,css}\" \"vite.config.ts\" \"scripts/*.mjs\" \"index.html\" \"package.json\" \"tsconfig.json\" \"../backend/src/**/*.java\" \"../backend/pom.xml\" \"../tests/*.cjs\" \"../.prettierrc.mjs\"",
+    "format:check": "prettier --ignore-path ../.prettierignore --check \"src/**/*.{ts,tsx,css}\" \"vite.config.ts\" \"scripts/*.mjs\" \"index.html\" \"package.json\" \"tsconfig.json\" \"../backend/src/**/*.java\" \"../backend/pom.xml\" \"../tests/*.cjs\" \"../.prettierrc.mjs\""
   },
   "dependencies": {
     "@ant-design/icons": "5.6.1",
@@ -32,10 +34,13 @@
     "remark-gfm": "4.0.1"
   },
   "devDependencies": {
+    "@prettier/plugin-xml": "3.4.2",
     "@types/react": "18.3.32",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.7.0",
     "playwright": "1.56.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-java": "2.12.0",
     "typescript": "5.8.3",
     "vite": "6.4.6"
   },

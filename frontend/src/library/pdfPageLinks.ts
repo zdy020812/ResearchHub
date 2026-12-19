@@ -1,3 +1,7 @@
+/**
+ * PDF 页面链接层。解析链接注释的外部目标、页码或命名目标，并和渲染后的缩放/旋转坐标对应。
+ * 内部目标通过阅读器回调定位，外部目标继续经过安全地址检查。
+ */
 import { AnnotationType, type PDFPageProxy } from "pdfjs-dist";
 import { externalDocumentHref } from "./documentLinks";
 
@@ -13,10 +17,10 @@ export type PdfPageLink = {
   height: number;
 };
 
-export async function pageLinks(
-  page: PDFPageProxy,
-  scale: number,
-): Promise<PdfPageLink[]> {
+/**
+ * 生成与当前页面缩放/旋转一致的PDF链接区域。
+ */
+export async function pageLinks(page: PDFPageProxy, scale: number): Promise<PdfPageLink[]> {
   const viewport = page.getViewport({ scale });
   const annotations = await page.getAnnotations({ intent: "display" });
   const links: PdfPageLink[] = [];
@@ -28,9 +32,7 @@ export async function pageLinks(
       typeof annotation.dest === "string" || Array.isArray(annotation.dest)
         ? annotation.dest
         : undefined;
-    const action = ["FirstPage", "LastPage", "NextPage", "PrevPage"].includes(
-      annotation.action,
-    )
+    const action = ["FirstPage", "LastPage", "NextPage", "PrevPage"].includes(annotation.action)
       ? annotation.action
       : undefined;
     if (!href && !destination && !action) continue;
@@ -40,10 +42,7 @@ export async function pageLinks(
       // 多行链接逐行覆盖；坐标经 viewport 转换，兼容页面旋转、缩放和非零裁切原点。
       for (let index = 0; index < quad.length; index += 8) {
         const points = [0, 2, 4, 6].map((offset) =>
-          viewport.convertToViewportPoint(
-            quad[index + offset],
-            quad[index + offset + 1],
-          ),
+          viewport.convertToViewportPoint(quad[index + offset], quad[index + offset + 1]),
         );
         rectangles.push([
           Math.min(...points.map((p) => p[0])),

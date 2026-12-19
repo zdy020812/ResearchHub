@@ -1,3 +1,7 @@
+/**
+ * 后台任务列表与任务提交入口。查询状态、创建草稿和提交状态分别保存，受理后进入详情观察进度。
+ * 请求键代表一次创建意图，失败重试复用它；取消请求与真正取消完成是不同状态。
+ */
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -16,11 +20,7 @@ import {
   Typography,
   message,
 } from "antd";
-import {
-  PlusOutlined,
-  ReloadOutlined,
-  ExperimentOutlined,
-} from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined, ExperimentOutlined } from "@ant-design/icons";
 import { api } from "../api";
 import {
   type TaskStatus,
@@ -37,6 +37,9 @@ import TaskDetails from "./TaskDetails";
 import TaskAdministration from "./TaskAdministration";
 const { Title, Text, Paragraph } = Typography;
 
+/**
+ * 渲染TaskCenter组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function TaskCenter({ admin = false }: { admin?: boolean }) {
   const [rows, setRows] = useState<TaskSummary[]>([]),
     [total, setTotal] = useState(0),
@@ -56,6 +59,9 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     let active = true,
       timer: ReturnType<typeof setTimeout>;
+    /**
+     * 读取当前页面/会话的数据，并维护加载与错误状态。
+     */
     async function load() {
       if (document.hidden) {
         timer = setTimeout(load, 4000);
@@ -94,6 +100,9 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
       clearTimeout(timer);
     };
   }, [admin, page, status, refresh]);
+  /**
+   * 准备一次新的创建操作，生成新的请求意图。
+   */
   function create(input?: TaskInput) {
     intent.current = undefined;
     setSubmitError("");
@@ -108,6 +117,9 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
     );
     setOpen(true);
   }
+  /**
+   * 提交当前表单，避免重复操作并处理服务端错误。
+   */
   async function submit() {
     try {
       const values = await form.validateFields();
@@ -122,14 +134,11 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
         intent.current = { key: crypto.randomUUID(), signature };
       setSaving(true);
       setSubmitError("");
-      const result = await api<{ task: TaskSummary; replayed: boolean }>(
-        "/ai/tasks",
-        {
-          method: "POST",
-          headers: { "Idempotency-Key": intent.current.key },
-          body: signature,
-        },
-      );
+      const result = await api<{ task: TaskSummary; replayed: boolean }>("/ai/tasks", {
+        method: "POST",
+        headers: { "Idempotency-Key": intent.current.key },
+        body: signature,
+      });
       setOpen(false);
       setPage(1);
       setStatus(undefined);
@@ -142,20 +151,23 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
       setSaving(false);
     }
   }
+  /**
+   * 发起显式取消请求，最终是否取消以服务端状态为准。
+   */
   function cancel(task: TaskSummary) {
     Modal.confirm({
       title: "取消这项任务？",
-      content:
-        task.admitted ? "排队与等待任务会取消，运行任务停止后续步骤。本次受理仍计入当日任务次数。" : "停止本次受理确认，尚未受理的任务不计次数。",
+      content: task.admitted
+        ? "排队与等待任务会取消，运行任务停止后续步骤。本次受理仍计入当日任务次数。"
+        : "停止本次受理确认，尚未受理的任务不计次数。",
       okText: "确认取消",
       cancelText: "返回",
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await api(
-            `${admin ? "/admin/tasks" : "/ai/tasks"}/${task.id}/cancel`,
-            { method: "POST" },
-          );
+          await api(`${admin ? "/admin/tasks" : "/ai/tasks"}/${task.id}/cancel`, {
+            method: "POST",
+          });
           setRefresh((v) => v + 1);
           message.success("取消请求已提交");
         } catch (e) {
@@ -168,9 +180,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
     <>
       <div className="pageHead taskPageHead">
         <div>
-          <div className="eyebrow">
-            {admin ? "TASK OPERATIONS" : "RESEARCH TASKS"}
-          </div>
+          <div className="eyebrow">{admin ? "TASK OPERATIONS" : "RESEARCH TASKS"}</div>
           <Title level={2}>{admin ? "任务运维" : "任务中心"}</Title>
           <Text type="secondary">
             {admin
@@ -179,18 +189,11 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           </Text>
         </div>
         <Space>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => setRefresh((v) => v + 1)}
-          >
+          <Button icon={<ReloadOutlined />} onClick={() => setRefresh((v) => v + 1)}>
             刷新
           </Button>
           {!admin && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => create()}
-            >
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => create()}>
               创建模拟任务
             </Button>
           )}
@@ -225,8 +228,8 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
             </Card>
           </div>
           <Paragraph type="secondary" className="taskQuotaPolicy">
-            {quota.policy}，每日 00:00（{quota.timezone}）重置。
-            每用户最多同时运行 {quota.concurrencyLimit} 项。
+            {quota.policy}，每日 00:00（{quota.timezone}）重置。 每用户最多同时运行{" "}
+            {quota.concurrencyLimit} 项。
           </Paragraph>
           {!quota.available && (
             <Alert
@@ -238,7 +241,9 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           )}
         </>
       )}
-      {admin && <TaskAdministration refresh={refresh} onUpdated={() => setRefresh(value => value + 1)} />}
+      {admin && (
+        <TaskAdministration refresh={refresh} onUpdated={() => setRefresh((value) => value + 1)} />
+      )}
       <div className="taskToolbar">
         <Select
           aria-label="按任务状态筛选"
@@ -280,9 +285,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           type="error"
           showIcon
           message={error}
-          action={
-            <Button onClick={() => setRefresh((v) => v + 1)}>重试</Button>
-          }
+          action={<Button onClick={() => setRefresh((v) => v + 1)}>重试</Button>}
           style={{ marginBottom: 16 }}
         />
       )}
@@ -296,9 +299,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
             emptyText: (
               <Empty
                 description={
-                  status
-                    ? "没有此状态的任务"
-                    : "还没有任务，可先到资料库上传文档并建立索引"
+                  status ? "没有此状态的任务" : "还没有任务，可先到资料库上传文档并建立索引"
                 }
               />
             ),
@@ -318,18 +319,12 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
                 admin ? (
                   <Text code>{task.id.slice(0, 8)}</Text>
                 ) : (
-                  <Button
-                    type="link"
-                    className="taskTitle"
-                    onClick={() => setSelected(task.id)}
-                  >
+                  <Button type="link" className="taskTitle" onClick={() => setSelected(task.id)}>
                     {task.title}
                   </Button>
                 ),
             },
-            ...(admin
-              ? [{ title: "提交者", dataIndex: "owner", key: "owner" }]
-              : []),
+            ...(admin ? [{ title: "提交者", dataIndex: "owner", key: "owner" }] : []),
             {
               title: "状态",
               dataIndex: "status",
@@ -410,29 +405,19 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           <Form.Item
             name="title"
             label="任务标题"
-            rules={[
-              { required: true, whitespace: true, message: "请输入任务标题" },
-              { max: 120 },
-            ]}
+            rules={[{ required: true, whitespace: true, message: "请输入任务标题" }, { max: 120 }]}
           >
             <Input maxLength={120} />
           </Form.Item>
           <Form.Item
             name="prompt"
             label="任务输入"
-            rules={[
-              { required: true, whitespace: true, message: "请输入任务内容" },
-              { max: 4000 },
-            ]}
+            rules={[{ required: true, whitespace: true, message: "请输入任务内容" }, { max: 4000 }]}
           >
             <Input.TextArea rows={5} maxLength={4000} showCount />
           </Form.Item>
           <Space align="start" style={{ display: "flex" }}>
-            <Form.Item
-              name="scenario"
-              label="模拟场景"
-              rules={[{ required: true }]}
-            >
+            <Form.Item name="scenario" label="模拟场景" rules={[{ required: true }]}>
               <Select
                 style={{ width: 190 }}
                 options={[
@@ -443,11 +428,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
                 ]}
               />
             </Form.Item>
-            <Form.Item
-              name="durationSeconds"
-              label="演示时长（秒）"
-              rules={[{ required: true }]}
-            >
+            <Form.Item name="durationSeconds" label="演示时长（秒）" rules={[{ required: true }]}>
               <InputNumber min={1} max={30} precision={0} />
             </Form.Item>
           </Space>
@@ -456,12 +437,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
           </Text>
         </Form>
         {submitError && (
-          <Alert
-            type="error"
-            showIcon
-            message={submitError}
-            style={{ marginTop: 16 }}
-          />
+          <Alert type="error" showIcon message={submitError} style={{ marginTop: 16 }} />
         )}
       </Modal>
       {!admin && selected && (
@@ -474,7 +450,7 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
             create(input);
           }}
           onCancel={cancel}
-          onUpdated={() => setRefresh(value => value + 1)}
+          onUpdated={() => setRefresh((value) => value + 1)}
         />
       )}
     </>

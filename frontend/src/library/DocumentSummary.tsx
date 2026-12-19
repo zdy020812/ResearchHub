@@ -1,7 +1,14 @@
+/**
+ * 文档卡片的折叠摘要。按实际排版判断是否被截断，需要时才显示查看完整描述入口。
+ * 观察尺寸和字体变化，避免仅按字符数猜测是否溢出。
+ */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import { ArrowRightOutlined } from "@ant-design/icons";
 
+/**
+ * 渲染DocumentSummary组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function DocumentSummary({
   description,
   onRead,

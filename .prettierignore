@@ -1,0 +1,19 @@
+**/node_modules/**
+**/target/**
+**/dist/**
+**/.venv/**
+**/__pycache__/**
+.git/**
+.run/**
+.data/**
+.env
+**/.env
+frontend/public/pdfjs/**
+frontend/package-lock.json
+infra/captured-mail/**
+# Applied Flyway migrations are immutable; formatting must not change their checksum.
+backend/src/main/resources/db/migration/**
+# Documentation, persisted reports, and demo prose are outside the source formatter.
+docs/**
+README.md
+scripts/community_demo_content.py

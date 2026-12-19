@@ -1,3 +1,7 @@
+/**
+ * 应用入口、路由与登录用户状态。App 决定展示登录页还是应用布局，管理菜单与路由按角色展示；后端仍执行真正的权限校验。
+ * Dashboard 是工作台，Profile 修改本人资料，AdminUsers 管理账号。先从 api.ts 理解统一请求，再跟踪页面函数。
+ */
 import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -57,6 +61,9 @@ const Community = lazy(() => import("./community/Community"));
 const CommunityAdministration = lazy(() => import("./community/CommunityAdministration"));
 const { Sider, Content, Header } = Layout;
 const { Title, Text, Paragraph } = Typography;
+/**
+ * 渲染App组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 function App() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true);
@@ -139,10 +146,26 @@ function App() {
                       icon: <BookOutlined />,
                       label: <Link to="/library">资料库</Link>,
                     },
-                    { key: "/chat", icon: <MessageOutlined />, label: <Link to="/chat">AI 科研问答</Link> },
-                    { key: "/resources", icon: <ThunderboltOutlined />, label: <Link to="/resources">算力中心</Link> },
-                    { key: "/community", icon: <TeamOutlined />, label: <Link to="/community">经验社区</Link> },
-                    { key: "/attendance", icon: <ClockCircleOutlined />, label: <Link to="/attendance">我的打卡</Link> },
+                    {
+                      key: "/chat",
+                      icon: <MessageOutlined />,
+                      label: <Link to="/chat">AI 科研问答</Link>,
+                    },
+                    {
+                      key: "/resources",
+                      icon: <ThunderboltOutlined />,
+                      label: <Link to="/resources">算力中心</Link>,
+                    },
+                    {
+                      key: "/community",
+                      icon: <TeamOutlined />,
+                      label: <Link to="/community">经验社区</Link>,
+                    },
+                    {
+                      key: "/attendance",
+                      icon: <ClockCircleOutlined />,
+                      label: <Link to="/attendance">我的打卡</Link>,
+                    },
                     {
                       key: "/tasks",
                       icon: <ExperimentOutlined />,
@@ -158,19 +181,33 @@ function App() {
                           {
                             key: "/admin/library",
                             icon: <BookOutlined />,
-                            label: (
-                              <Link to="/admin/library">公共文档管理</Link>
-                            ),
+                            label: <Link to="/admin/library">公共文档管理</Link>,
                           },
                           {
                             key: "/admin/tasks",
                             icon: <ExperimentOutlined />,
                             label: <Link to="/admin/tasks">任务运维</Link>,
                           },
-                          { key: "/admin/settings", icon: <SettingOutlined />, label: <Link to="/admin/settings">系统配置</Link> },
-                          { key: "/admin/community", icon: <TeamOutlined />, label: <Link to="/admin/community">社区管理</Link> },
-                          { key: "/admin/attendance", icon: <ClockCircleOutlined />, label: <Link to="/admin/attendance">打卡管理</Link> },
-                          { key: "/admin/statistics", icon: <DashboardOutlined />, label: <Link to="/admin/statistics">平台统计</Link> },
+                          {
+                            key: "/admin/settings",
+                            icon: <SettingOutlined />,
+                            label: <Link to="/admin/settings">系统配置</Link>,
+                          },
+                          {
+                            key: "/admin/community",
+                            icon: <TeamOutlined />,
+                            label: <Link to="/admin/community">社区管理</Link>,
+                          },
+                          {
+                            key: "/admin/attendance",
+                            icon: <ClockCircleOutlined />,
+                            label: <Link to="/admin/attendance">打卡管理</Link>,
+                          },
+                          {
+                            key: "/admin/statistics",
+                            icon: <DashboardOutlined />,
+                            label: <Link to="/admin/statistics">平台统计</Link>,
+                          },
                           {
                             key: "/admin/users",
                             icon: <TeamOutlined />,
@@ -186,9 +223,7 @@ function App() {
                 <Header className="topbar">
                   <span>单实验室科研平台</span>
                   <Space>
-                    <Tag color="blue">
-                      {user.role === "ADMIN" ? "管理员" : "普通用户"}
-                    </Tag>
+                    <Tag color="blue">{user.role === "ADMIN" ? "管理员" : "普通用户"}</Tag>
                     <UserAvatar user={user} />
                     <Text>{displayName(user)}</Text>
                     <Button
@@ -230,10 +265,7 @@ function App() {
                 </nav>
                 <Content className="content">
                   <Routes>
-                    <Route
-                      path="dashboard"
-                      element={<Dashboard user={user} />}
-                    />
+                    <Route path="dashboard" element={<Dashboard user={user} />} />
                     <Route
                       path="profile"
                       element={
@@ -247,16 +279,106 @@ function App() {
                         />
                       }
                     />
-                    <Route path="chat" element={<Suspense fallback={<Spin />}><Chat /></Suspense>} />
-                    <Route path="admin/gpus" element={user.role === "ADMIN" ? <Navigate to="/resources?tab=manage" replace /> : <Result status="403" title="无管理权限" />} />
-                    <Route path="resources" element={<Suspense fallback={<Spin />}><GpuOverview admin={user.role === "ADMIN"} userId={user.id} /></Suspense>} />
-                    <Route path="attendance" element={<Suspense fallback={<Spin />}><Attendance/></Suspense>} />
-                    <Route path="admin/attendance" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><AttendanceAdministration/></Suspense>:<Result status="403" title="无管理权限"/>} />
-                    <Route path="community" element={<Suspense fallback={<Spin />}><Community user={user}/></Suspense>} />
-                    <Route path="admin/community" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><CommunityAdministration/></Suspense>:<Result status="403" title="无管理权限"/>} />
-                    <Route path="admin/statistics" element={user.role === "ADMIN"?<Suspense fallback={<Spin />}><CommunityAdministration statistics/></Suspense>:<Result status="403" title="无管理权限"/>} />
-                    <Route path="admin/settings" element={user.role === "ADMIN" ? <Suspense fallback={<Spin />}><SystemSettings /></Suspense> : <Result status="403" title="无管理权限" />} />
-                    <Route path="admin/models" element={user.role === "ADMIN" ? <Navigate to="/admin/settings?tab=models" replace /> : <Result status="403" title="无管理权限" />} />
+                    <Route
+                      path="chat"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <Chat />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="admin/gpus"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Navigate to="/resources?tab=manage" replace />
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="resources"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <GpuOverview admin={user.role === "ADMIN"} userId={user.id} />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="attendance"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <Attendance />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="admin/attendance"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <AttendanceAdministration />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="community"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <Community user={user} />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="admin/community"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <CommunityAdministration />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="admin/statistics"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <CommunityAdministration statistics />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="admin/settings"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Suspense fallback={<Spin />}>
+                            <SystemSettings />
+                          </Suspense>
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
+                    <Route
+                      path="admin/models"
+                      element={
+                        user.role === "ADMIN" ? (
+                          <Navigate to="/admin/settings?tab=models" replace />
+                        ) : (
+                          <Result status="403" title="无管理权限" />
+                        )
+                      }
+                    />
                     <Route
                       path="tasks"
                       element={
@@ -320,6 +442,9 @@ function App() {
     </Routes>
   );
 }
+/**
+ * 渲染Dashboard组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 function Dashboard({ user }: { user: User }) {
   return (
     <>
@@ -335,18 +460,20 @@ function Dashboard({ user }: { user: User }) {
         <div>
           <div className="heroEyebrow">从清晰的起点，开始每一次探索</div>
           <h2>你的研究，正在这里汇聚。</h2>
-          <p>
-            整理论文、追问原文证据，预约完整实验，也把实践中的发现分享给同伴。
-          </p>
+          <p>整理论文、追问原文证据，预约完整实验，也把实践中的发现分享给同伴。</p>
         </div>
         <div className="heroShape">✦</div>
       </div>
       <div className="sectionTitle">当前可用</div>
       <div className="cardGrid">
         <Card>
-          <div className="featureIcon"><TeamOutlined /></div>
+          <div className="featureIcon">
+            <TeamOutlined />
+          </div>
           <Title level={4}>经验社区</Title>
-          <Paragraph type="secondary">写科研笔记、交流排障经验，关注感兴趣的作者并查看动态。</Paragraph>
+          <Paragraph type="secondary">
+            写科研笔记、交流排障经验，关注感兴趣的作者并查看动态。
+          </Paragraph>
           <Link to="/community">浏览社区 →</Link>
         </Card>
         <Card>
@@ -354,9 +481,7 @@ function Dashboard({ user }: { user: User }) {
             <ExperimentOutlined />
           </div>
           <Title level={4}>任务中心</Title>
-          <Paragraph type="secondary">
-            创建模拟任务，查看排队进度、失败和已保存的结果。
-          </Paragraph>
+          <Paragraph type="secondary">创建模拟任务，查看排队进度、失败和已保存的结果。</Paragraph>
           <Link to="/tasks">打开任务中心 →</Link>
         </Card>
         <Card>
@@ -364,9 +489,7 @@ function Dashboard({ user }: { user: User }) {
             <BookOutlined />
           </div>
           <Title level={4}>资料库</Title>
-          <Paragraph type="secondary">
-            上传 PDF / Markdown，整理标签、收藏与研究笔记。
-          </Paragraph>
+          <Paragraph type="secondary">上传 PDF / Markdown，整理标签、收藏与研究笔记。</Paragraph>
           <Link to="/library">打开资料库 →</Link>
         </Card>
         <Card>
@@ -391,6 +514,9 @@ function Dashboard({ user }: { user: User }) {
     </>
   );
 }
+/**
+ * 渲染Profile组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 function Profile({
   user,
   onPasswordChanged,
@@ -406,6 +532,9 @@ function Profile({
   const [nicknameOpen, setNicknameOpen] = useState(false),
     [nicknameSaving, setNicknameSaving] = useState(false);
   const [nicknameForm] = Form.useForm();
+  /**
+   * 保存本人昵称并刷新用户展示状态。
+   */
   async function saveNickname() {
     try {
       const values = await nicknameForm.validateFields();
@@ -423,6 +552,9 @@ function Profile({
       setNicknameSaving(false);
     }
   }
+  /**
+   * 提交密码变更，按服务端要求重新登录。
+   */
   async function savePassword() {
     try {
       const values = await form.validateFields();
@@ -431,9 +563,7 @@ function Profile({
         method: "PUT",
         body: JSON.stringify({
           newPassword: values.newPassword,
-          ...(user.hasPassword
-            ? { currentPassword: values.currentPassword }
-            : {}),
+          ...(user.hasPassword ? { currentPassword: values.currentPassword } : {}),
         }),
       });
       message.success("密码已更新，请重新登录");
@@ -467,9 +597,7 @@ function Profile({
         <div className="infoRow nicknameRow">
           <span>昵称</span>
           <Space>
-            <b>
-              {user.nickname?.trim() || <Text type="secondary">未设置</Text>}
-            </b>
+            <b>{user.nickname?.trim() || <Text type="secondary">未设置</Text>}</b>
             <Button
               aria-label="修改昵称"
               type="link"
@@ -527,9 +655,7 @@ function Profile({
               }}
             />
           </Form.Item>
-          <Text type="secondary">
-            填写后，平台将优先显示昵称；留空则显示完整注册邮箱。
-          </Text>
+          <Text type="secondary">填写后，平台将优先显示昵称；留空则显示完整注册邮箱。</Text>
         </Form>
       </Modal>
       <Card className="securityCard" title="账号安全">
@@ -561,12 +687,7 @@ function Profile({
         onCancel={() => setOpen(false)}
         onOk={savePassword}
       >
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          style={{ marginTop: 20 }}
-        >
+        <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 20 }}>
           {user.hasPassword && (
             <Form.Item
               name="currentPassword"
@@ -585,9 +706,7 @@ function Profile({
                 validator: (_, v) =>
                   !v || new TextEncoder().encode(v).length <= 72
                     ? Promise.resolve()
-                    : Promise.reject(
-                        new Error("密码 UTF-8 长度不超过 72 字节"),
-                      ),
+                    : Promise.reject(new Error("密码 UTF-8 长度不超过 72 字节")),
               },
             ]}
           >
@@ -609,14 +728,15 @@ function Profile({
           >
             <Input.Password autoComplete="new-password" />
           </Form.Item>
-          <Text type="secondary">
-            保存后将退出所有已登录设备，请使用新密码重新登录。
-          </Text>
+          <Text type="secondary">保存后将退出所有已登录设备，请使用新密码重新登录。</Text>
         </Form>
       </Modal>
     </>
   );
 }
+/**
+ * 渲染AdminUsers组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 function AdminUsers() {
   const [error, setError] = useState("");
   const [rows, setRows] = useState<AdminUser[]>([]),
@@ -626,9 +746,7 @@ function AdminUsers() {
   const load = (p: number) => {
     setLoading(true);
     setError("");
-    api<{ items: AdminUser[]; total: number }>(
-      "/admin/users?page=" + p + "&size=10",
-    )
+    api<{ items: AdminUser[]; total: number }>("/admin/users?page=" + p + "&size=10")
       .then((d) => {
         setRows(d.items);
         setTotal(d.total);
@@ -698,9 +816,7 @@ function AdminUsers() {
                   <UserAvatar user={u} size={36} />
                   <div>
                     <b>{displayName(u)}</b>
-                    {displayName(u) !== u.email && (
-                      <div className="muted">{u.email}</div>
-                    )}
+                    {displayName(u) !== u.email && <div className="muted">{u.email}</div>}
                   </div>
                 </Space>
               ),
@@ -729,10 +845,7 @@ function AdminUsers() {
                 u.role === "ADMIN" ? (
                   <Text type="secondary">—</Text>
                 ) : (
-                  <Button
-                    danger={u.status === "ENABLED"}
-                    onClick={() => change(u)}
-                  >
+                  <Button danger={u.status === "ENABLED"} onClick={() => change(u)}>
                     {u.status === "ENABLED" ? "禁用" : "启用"}
                   </Button>
                 ),
@@ -751,8 +864,7 @@ createRoot(document.getElementById("root")!).render(
         token: {
           colorPrimary: "#315fa8",
           borderRadius: 10,
-          fontFamily:
-            'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
         },
       }}
     >

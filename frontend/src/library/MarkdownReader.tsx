@@ -1,3 +1,7 @@
+/**
+ * Markdown 原文与目录阅读器。标题锚点、当前章节、滚动位置与目录面板协作。
+ * 程序滚动期间暂时固定目标高亮；用户滚轮/触摸/键盘打断后恢复正常跟踪，卸载时清理监听与动画。
+ */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Alert, Button, Drawer, Spin, message } from "antd";
 import { UnorderedListOutlined } from "@ant-design/icons";
@@ -12,7 +16,16 @@ const headingSelector = [1, 2, 3, 4, 5, 6]
   .map((level) => `h${level}[data-markdown-anchor]`)
   .join(",");
 
-export default function MarkdownReader({ id, initialAnchor }: { id: number; initialAnchor?: string }) {
+/**
+ * 渲染MarkdownReader组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
+export default function MarkdownReader({
+  id,
+  initialAnchor,
+}: {
+  id: number;
+  initialAnchor?: string;
+}) {
   const initialJump = useRef<string>();
   const article = useRef<HTMLElement>(null);
   const toc = useRef<HTMLElement>(null);
@@ -29,9 +42,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
   const [busy, setBusy] = useState(true);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeId, setActiveId] = useState("");
-  const [compact, setCompact] = useState(
-    () => window.matchMedia("(max-width: 760px)").matches,
-  );
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 760px)").matches);
   const [tocOpen, setTocOpen] = useState(false);
 
   const stopNavigation = useCallback((stopScrolling = false) => {
@@ -94,9 +105,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
     const root = article.current;
     const body = root?.closest<HTMLElement>(".ant-drawer-body");
     if (busy || error || !root || !body) return;
-    const nodes = Array.from(
-      root.querySelectorAll<HTMLElement>(headingSelector),
-    );
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>(headingSelector));
     elements.current = nodes;
     setHeadings(
       nodes.map((element) => ({
@@ -107,6 +116,9 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
     );
     let positions: number[] = [],
       frame = 0;
+    /**
+     * 根据正文位置更新目录当前章节。
+     */
     function updateActive() {
       frame = 0;
       // 点击跳转期间保留目标高亮，不把经过的章节逐一标成当前章节。
@@ -115,8 +127,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
         setActiveId("");
         return;
       }
-      const boundary =
-        body!.scrollTop + (mobileTools.current?.offsetHeight ?? 0) + 28;
+      const boundary = body!.scrollTop + (mobileTools.current?.offsetHeight ?? 0) + 28;
       let low = 0,
         high = positions.length;
       while (low < high) {
@@ -125,16 +136,19 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
         else high = mid;
       }
       const bottom =
-        body!.scrollTop > 0 &&
-        body!.scrollTop + body!.clientHeight >= body!.scrollHeight - 2;
+        body!.scrollTop > 0 && body!.scrollTop + body!.clientHeight >= body!.scrollHeight - 2;
       const index = bottom ? nodes.length - 1 : Math.max(0, low - 1);
-      setActiveId((previous) =>
-        previous === nodes[index].id ? previous : nodes[index].id,
-      );
+      setActiveId((previous) => (previous === nodes[index].id ? previous : nodes[index].id));
     }
+    /**
+     * 合并高频滚动更新，避免每个事件都同步重算布局。
+     */
     function schedule() {
       if (!frame) frame = requestAnimationFrame(updateActive);
     }
+    /**
+     * 读取当前视口/元素尺寸，计算布局或滚动定位。
+     */
     function measure() {
       // 只在正文尺寸变化时测量标题位置；滚动时二分查找，长目录不逐项触发布局读取。
       const top = body!.getBoundingClientRect().top;
@@ -145,11 +159,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
             ? previous.querySelector<HTMLElement>(".markdownAnchor")
             : null;
         // 手写目录常把空锚点放在标题前，二者视为同一章节的起点。
-        return (
-          (anchor ?? element).getBoundingClientRect().top -
-          top +
-          body!.scrollTop
-        );
+        return (anchor ?? element).getBoundingClientRect().top - top + body!.scrollTop;
       });
       schedule();
     }
@@ -158,6 +168,9 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
     observer.observe(body);
     body.addEventListener("scroll", schedule, { passive: true });
     syncScroll.current = schedule;
+    /**
+     * 用户主动滚动时终止程序定位，交还正常阅读控制。
+     */
     function interrupt(event: Event) {
       if (!navigation.current) return;
       if (
@@ -167,15 +180,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
         return;
       if (
         event instanceof KeyboardEvent &&
-        ![
-          "ArrowUp",
-          "ArrowDown",
-          "PageUp",
-          "PageDown",
-          "Home",
-          "End",
-          " ",
-        ].includes(event.key)
+        !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)
       )
         return;
       // 用户主动阅读即中止动画，并恢复当前实际位置的高亮；目录自身滚动不干扰正文。
@@ -198,16 +203,13 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
 
   const keepActiveVisible = useCallback(() => {
     const list = compact ? mobileToc.current : toc.current;
-    const selected = list?.querySelector<HTMLElement>(
-      '[aria-current="location"]',
-    );
+    const selected = list?.querySelector<HTMLElement>('[aria-current="location"]');
     if (!list || !selected) return;
     // 只滚动目录自身，避免 scrollIntoView 顺带移动正文或背景页面。
     const parent = list.getBoundingClientRect(),
       item = selected.getBoundingClientRect();
     if (item.top < parent.top) list.scrollTop += item.top - parent.top - 8;
-    else if (item.bottom > parent.bottom)
-      list.scrollTop += item.bottom - parent.bottom + 8;
+    else if (item.bottom > parent.bottom) list.scrollTop += item.bottom - parent.bottom + 8;
   }, [activeId, compact]);
   useEffect(keepActiveVisible, [keepActiveVisible, tocOpen]);
 
@@ -218,8 +220,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
       stopNavigation(true);
       const heading = elements.current.find(
         (element) =>
-          element === destination ||
-          element.previousElementSibling?.contains(destination),
+          element === destination || element.previousElementSibling?.contains(destination),
       );
       const top = Math.max(
         0,
@@ -243,16 +244,19 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
       destination.focus({ preventScroll: true });
       const started = performance.now();
       const duration = Math.min(220, 140 + Math.abs(top - from) * 0.2);
+      /**
+       * 结束程序定位阶段，恢复普通滚动跟踪。
+       */
       function release(remaining = 2) {
         if (navigation.current !== intent) return;
         if (remaining === 0) {
           stopNavigation();
           if (!intent.id) syncScroll.current();
-        } else
-          navigationFrame.current = requestAnimationFrame(() =>
-            release(remaining - 1),
-          );
+        } else navigationFrame.current = requestAnimationFrame(() => release(remaining - 1));
       }
+      /**
+       * 在允许动态效果时执行短距离滚动动画。
+       */
       function animate(now: number) {
         if (navigation.current !== intent) return;
         const progress = Math.max(0, Math.min(1, (now - started) / duration));
@@ -262,8 +266,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
           top: from + (top - from) * eased,
           behavior: "instant",
         });
-        if (progress < 1)
-          navigationFrame.current = requestAnimationFrame(animate);
+        if (progress < 1) navigationFrame.current = requestAnimationFrame(animate);
         else release();
       }
       if (instant || Math.abs(top - from) < 1) {
@@ -274,6 +277,9 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
     [stopNavigation],
   );
 
+  /**
+   * 选择目录项并定位对应正文锚点。
+   */
   function selectHeading(headingId: string) {
     setActiveId(headingId);
     if (compact && tocOpen) {
@@ -284,12 +290,13 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
       setTocOpen(false);
       return;
     }
-    const destination = elements.current.find(
-      (element) => element.id === headingId,
-    );
+    const destination = elements.current.find((element) => element.id === headingId);
     if (destination) scrollTo(destination);
   }
 
+  /**
+   * 定位到指定页码或锚点，同步阅读器当前选择。
+   */
   function jump(href: string) {
     let fragment: string;
     try {
@@ -302,9 +309,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
     const destination = !fragment
       ? root
       : Array.from(root?.querySelectorAll<HTMLElement>("[id]") ?? []).find(
-          (element) =>
-            element.dataset.markdownAnchor === fragment ||
-            element.id === fragment,
+          (element) => element.dataset.markdownAnchor === fragment || element.id === fragment,
         );
     if (!destination) {
       void message.info("未找到链接指向的文档位置");
@@ -314,21 +319,33 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
   }
 
   useEffect(() => {
-    if (busy || !initialAnchor || initialJump.current === `${id}:${initialAnchor}` || !headings.length) return;
-    const destination = Array.from(article.current?.querySelectorAll<HTMLElement>("[id]") ?? []).find(element => element.dataset.markdownAnchor === initialAnchor || element.id === initialAnchor);
-    if (destination) { initialJump.current = `${id}:${initialAnchor}`; requestAnimationFrame(() => scrollTo(destination)); }
+    if (
+      busy ||
+      !initialAnchor ||
+      initialJump.current === `${id}:${initialAnchor}` ||
+      !headings.length
+    )
+      return;
+    const destination = Array.from(
+      article.current?.querySelectorAll<HTMLElement>("[id]") ?? [],
+    ).find(
+      (element) => element.dataset.markdownAnchor === initialAnchor || element.id === initialAnchor,
+    );
+    if (destination) {
+      initialJump.current = `${id}:${initialAnchor}`;
+      requestAnimationFrame(() => scrollTo(destination));
+    }
   }, [id, initialAnchor, busy, headings, scrollTo]);
   const baseLevel = headings.length
     ? headings.reduce((minimum, heading) => Math.min(minimum, heading.level), 6)
     : 1;
   const active = headings.find((heading) => heading.id === activeId);
+  /**
+   * 按标题层级生成目录内容。
+   */
   function renderToc(mobile = false) {
     return (
-      <nav
-        ref={mobile ? mobileToc : toc}
-        className="markdownTocList"
-        aria-label="文档目录"
-      >
+      <nav ref={mobile ? mobileToc : toc} className="markdownTocList" aria-label="文档目录">
         <ol>
           {headings.map((heading) => (
             <li key={heading.id}>
@@ -371,9 +388,7 @@ export default function MarkdownReader({ id, initialAnchor }: { id: number; init
               </Button>
             </div>
           )}
-          <div
-            className={`markdownReaderLayout${!compact && headings.length ? " hasToc" : ""}`}
-          >
+          <div className={`markdownReaderLayout${!compact && headings.length ? " hasToc" : ""}`}>
             <article ref={article} className="markdownPreview" tabIndex={-1}>
               <ReactMarkdown
                 skipHtml

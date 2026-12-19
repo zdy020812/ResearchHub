@@ -1,12 +1,12 @@
+/**
+ * PDF 连续阅读器。按视口渲染页面 Canvas、维护页码，并提供缩放/旋转与链接跳转。
+ * 异步渲染任务需要在页面切换或卸载时取消，避免旧任务覆盖新页面或占用过多内存。
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, InputNumber, Space, Spin, Typography } from "antd";
 import * as pdfjs from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import {
-  pageLinks,
-  type PdfDestination,
-  type PdfPageLink,
-} from "./pdfPageLinks";
+import { pageLinks, type PdfDestination, type PdfPageLink } from "./pdfPageLinks";
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
 const GAP = 20,
   FOOTER = 26,
@@ -14,6 +14,9 @@ const GAP = 20,
 type Size = { width: number; height: number };
 type Layout = Size & { top: number; scale: number; number: number };
 
+/**
+ * 渲染PageCanvas组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 function PageCanvas({
   pdf,
   layout,
@@ -107,14 +110,8 @@ function PageCanvas({
               href={link.href ?? "#"}
               target={link.href ? "_blank" : undefined}
               rel="noopener noreferrer"
-              aria-label={
-                link.href ? `打开链接：${link.href}` : "跳转到文档中的位置"
-              }
-              title={
-                link.href
-                  ? `在新标签页打开：${link.href}`
-                  : "跳转到文档中的位置"
-              }
+              aria-label={link.href ? `打开链接：${link.href}` : "跳转到文档中的位置"}
+              title={link.href ? `在新标签页打开：${link.href}` : "跳转到文档中的位置"}
               onClick={(event) => {
                 if (!link.href) {
                   event.preventDefault();
@@ -135,9 +132,7 @@ function PageCanvas({
             <Alert
               type="error"
               message={error}
-              action={
-                <Button onClick={() => setRetry((v) => v + 1)}>重试</Button>
-              }
+              action={<Button onClick={() => setRetry((v) => v + 1)}>重试</Button>}
             />
           </div>
         )}
@@ -148,18 +143,23 @@ function PageCanvas({
 }
 
 // 返回某一纵向位置所在的页面；二分查找避免长文档滚动时遍历全部页面。
+/**
+ * 根据滚动位置判断最接近的PDF页面。
+ */
 function pageAt(layouts: Layout[], y: number) {
   let low = 0,
     high = layouts.length - 1;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (layouts[mid].top + layouts[mid].height + FOOTER + GAP <= y)
-      low = mid + 1;
+    if (layouts[mid].top + layouts[mid].height + FOOTER + GAP <= y) low = mid + 1;
     else high = mid;
   }
   return low;
 }
 
+/**
+ * 渲染PdfReader组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function PdfReader({ id, initialPage }: { id: number; initialPage?: number }) {
   const initialJump = useRef<string>();
   const scroll = useRef<HTMLDivElement>(null);
@@ -200,6 +200,9 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
         // 只读取页面尺寸，最多四个请求并行；Canvas 仅绘制可视区及附近页面。
         const dimensions = new Array<Size>(document.numPages);
         let next = 1;
+        /**
+         * 读取当前视口/元素尺寸，计算布局或滚动定位。
+         */
         async function measure() {
           while (active && next <= document.numPages) {
             const number = next++;
@@ -208,16 +211,17 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
             dimensions[number - 1] = { width: view.width, height: view.height };
           }
         }
-        await Promise.all(
-          Array.from({ length: Math.min(4, document.numPages) }, measure),
-        );
+        await Promise.all(Array.from({ length: Math.min(4, document.numPages) }, measure));
         if (active) {
           setSizes(dimensions);
           setPdf(document);
         }
       })
       .catch((error: Error) => {
-        if (active) { if (import.meta.env.DEV) console.warn("PDF 预览加载失败", error.name, error.message); setError("PDF 加载失败，请关闭后重试"); }
+        if (active) {
+          if (import.meta.env.DEV) console.warn("PDF 预览加载失败", error.name, error.message);
+          setError("PDF 加载失败，请关闭后重试");
+        }
       });
     return () => {
       active = false;
@@ -228,10 +232,7 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
   const layouts = useMemo(() => {
     let top = 0;
     return sizes.map((size, index) => {
-      const scale = Math.min(
-        1.5,
-        Math.max(1, viewport.width - PADDING * 2) / size.width,
-      );
+      const scale = Math.min(1.5, Math.max(1, viewport.width - PADDING * 2) / size.width);
       const item = {
         width: size.width * scale,
         height: size.height * scale,
@@ -267,16 +268,9 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
     const first = pageAt(items, top);
     let visible = first,
       best = -1;
-    for (
-      let index = first;
-      index < items.length && items[index].top < bottom;
-      index++
-    ) {
+    for (let index = first; index < items.length && items[index].top < bottom; index++) {
       const item = items[index],
-        overlap = Math.max(
-          0,
-          Math.min(bottom, item.top + item.height) - Math.max(top, item.top),
-        );
+        overlap = Math.max(0, Math.min(bottom, item.top + item.height) - Math.max(top, item.top));
       if (overlap > best) {
         best = overlap;
         visible = index;
@@ -291,10 +285,7 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
     }
     anchor.current = {
       page: first + 1,
-      fraction: Math.max(
-        0,
-        (top - items[first].top) / (items[first].height + FOOTER + GAP),
-      ),
+      fraction: Math.max(0, (top - items[first].top) / (items[first].height + FOOTER + GAP)),
     };
     setViewport((previous) => ({ ...previous, top: element.scrollTop }));
   }, []);
@@ -303,16 +294,16 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
     const element = scroll.current;
     if (!element || !layouts.length) return;
     const item = layouts[Math.min(anchor.current.page - 1, layouts.length - 1)];
-    element.scrollTop =
-      item.top +
-      anchor.current.fraction * (item.height + FOOTER + GAP) +
-      PADDING;
+    element.scrollTop = item.top + anchor.current.fraction * (item.height + FOOTER + GAP) + PADDING;
     measureVisible();
   }, [layouts, measureVisible]);
   useEffect(() => {
     const element = scroll.current;
     if (!element) return;
     let frame = 0;
+    /**
+     * 根据最新视口位置刷新当前阅读状态。
+     */
     function update() {
       if (!frame)
         frame = requestAnimationFrame(() => {
@@ -329,6 +320,9 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
   useEffect(() => {
     measureVisible();
   }, [viewport.height, measureVisible]);
+  /**
+   * 定位到指定页码或锚点，同步阅读器当前选择。
+   */
   function jump(number: number | null) {
     if (!layouts.length || !scroll.current) return;
     const wanted =
@@ -350,6 +344,9 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
     initialJump.current = key;
     jump(initialPage);
   }, [id, initialPage, layouts]);
+  /**
+   * 校验用户输入的页码后调用统一跳页入口。
+   */
   function jumpDraft() {
     jump(
       typeof draft.current === "string" && draft.current.trim() !== ""
@@ -357,16 +354,10 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
         : null,
     );
   }
-  const first = layouts.length
-    ? pageAt(layouts, Math.max(0, viewport.top - viewport.height))
-    : 0;
-  const last = layouts.length
-    ? pageAt(layouts, viewport.top + viewport.height * 2)
-    : 0;
+  const first = layouts.length ? pageAt(layouts, Math.max(0, viewport.top - viewport.height)) : 0;
+  const last = layouts.length ? pageAt(layouts, viewport.top + viewport.height * 2) : 0;
   const totalHeight = layouts.length
-    ? layouts[layouts.length - 1].top +
-      layouts[layouts.length - 1].height +
-      FOOTER
+    ? layouts[layouts.length - 1].top + layouts[layouts.length - 1].height + FOOTER
     : 0;
   const navigate = useCallback(
     async (destination?: PdfDestination, action?: string) => {
@@ -390,8 +381,7 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
             : typeof destination === "string"
               ? await pdf.getDestination(destination)
               : destination;
-        if (!Array.isArray(explicit) || !explicit.length)
-          throw new Error("Missing destination");
+        if (!Array.isArray(explicit) || !explicit.length) throw new Error("Missing destination");
         const ref = explicit[0];
         const index =
           typeof ref === "number"
@@ -438,8 +428,7 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
         measureVisible();
         scroll.current.focus({ preventScroll: true });
       } catch {
-        if (request === navigation.current)
-          setLinkError("无法找到此 PDF 链接指向的位置");
+        if (request === navigation.current) setLinkError("无法找到此 PDF 链接指向的位置");
       }
     },
     [pdf, measureVisible],
@@ -447,23 +436,13 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
   return (
     <div className="pdfReader">
       <Space className="pdfToolbar" wrap>
-        <Button
-          disabled={!pdf || current <= 1}
-          onClick={() => jump(current - 1)}
-        >
+        <Button disabled={!pdf || current <= 1} onClick={() => jump(current - 1)}>
           上一页
         </Button>
-        <Typography.Text
-          className="pdfCurrentPage"
-          aria-live="polite"
-          aria-atomic="true"
-        >
+        <Typography.Text className="pdfCurrentPage" aria-live="polite" aria-atomic="true">
           当前第 {current} / {pdf?.numPages ?? "…"} 页
         </Typography.Text>
-        <Button
-          disabled={!pdf || current >= pdf.numPages}
-          onClick={() => jump(current + 1)}
-        >
+        <Button disabled={!pdf || current >= pdf.numPages} onClick={() => jump(current + 1)}>
           下一页
         </Button>
         <span className="pdfToolbarDivider" />
@@ -491,8 +470,7 @@ export default function PdfReader({ id, initialPage }: { id: number; initialPage
             setTarget(value);
           }}
           onPressEnter={(event) => {
-            if (event.target instanceof HTMLInputElement)
-              draft.current = event.target.value;
+            if (event.target instanceof HTMLInputElement) draft.current = event.target.value;
             jumpDraft();
           }}
           style={{ width: 76 }}

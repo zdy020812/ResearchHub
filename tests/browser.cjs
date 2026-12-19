@@ -5,9 +5,7 @@ const cp = require("child_process");
 const crypto = require("crypto");
 const root = path.resolve(__dirname, "..");
 const env = { ...process.env };
-for (const line of fs
-  .readFileSync(path.join(root, ".env"), "utf8")
-  .split("\n")) {
+for (const line of fs.readFileSync(path.join(root, ".env"), "utf8").split("\n")) {
   if (line && !line.startsWith("#")) {
     const i = line.indexOf("=");
     env[line.slice(0, i)] = line.slice(i + 1).replace(/^['"]|['"]$/g, "");
@@ -36,11 +34,11 @@ const adminAddress = "m1-browser-admin-" + run + "@example.org";
 const userAddress = "m1-browser-user-" + run + "@example.org";
 fs.mkdirSync(path.join(root, ".run"), { recursive: true });
 const adminLog = fs.openSync(path.join(root, ".run/browser-admin.log"), "w");
-cp.execFileSync(
-  path.join(root, "scripts/backend.sh"),
-  ["admin", adminAddress],
-  { cwd: root, env, stdio: ["ignore", adminLog, adminLog] },
-);
+cp.execFileSync(path.join(root, "scripts/backend.sh"), ["admin", adminAddress], {
+  cwd: root,
+  env,
+  stdio: ["ignore", adminLog, adminLog],
+});
 fs.closeSync(adminLog);
 function cleanup() {
   const mysql = process.env.MYSQL_CLI || "/usr/local/mysql/bin/mysql";
@@ -59,10 +57,7 @@ function cleanup() {
   const ids = cp
     .execFileSync(
       mysql,
-      [
-        ...args,
-        `SELECT id FROM app_user WHERE email IN ('${adminAddress}','${userAddress}')`,
-      ],
+      [...args, `SELECT id FROM app_user WHERE email IN ('${adminAddress}','${userAddress}')`],
       { env: sqlEnv, encoding: "utf8" },
     )
     .trim()
@@ -92,12 +87,7 @@ function cleanup() {
       .filter(Boolean);
     cp.execFileSync(
       redis,
-      [
-        ...rargs,
-        "DEL",
-        set,
-        ...tokens.map((t) => prefix + "auth:session:" + t),
-      ],
+      [...rargs, "DEL", set, ...tokens.map((t) => prefix + "auth:session:" + t)],
       { env: rEnv },
     );
     cp.execFileSync(
@@ -127,11 +117,7 @@ function cleanup() {
   }
   for (const file of fs.readdirSync(path.join(root, "infra/captured-mail"))) {
     const p = path.join(root, "infra/captured-mail", file);
-    if (
-      [adminAddress, userAddress].some((a) =>
-        fs.readFileSync(p, "utf8").includes("To: " + a),
-      )
-    )
+    if ([adminAddress, userAddress].some((a) => fs.readFileSync(p, "utf8").includes("To: " + a)))
       fs.unlinkSync(p);
   }
 }
@@ -151,22 +137,17 @@ fs.mkdirSync(out, { recursive: true });
       viewport: { width: 1440, height: 960 },
     });
     const mail = await browser.newPage();
-    for (const p of [user, admin])
-      p.on("pageerror", (e) => errors.push(e.message));
+    for (const p of [user, admin]) p.on("pageerror", (e) => errors.push(e.message));
     async function login(page, address) {
       await page.goto("http://127.0.0.1:5174/login");
       await page.getByRole("tab", { name: "验证码登录" }).click();
       await page.getByPlaceholder("name@lab.edu").fill(address);
       const sent = page.waitForResponse(
-        (r) =>
-          r.url().endsWith("/api/auth/code") && r.request().method() === "POST",
+        (r) => r.url().endsWith("/api/auth/code") && r.request().method() === "POST",
       );
-      await page
-        .getByRole("button", { name: "获取验证码", exact: true })
-        .click();
+      await page.getByRole("button", { name: "获取验证码", exact: true }).click();
       const res = await sent;
-      if (res.status() !== 200)
-        throw Error("code " + res.status() + (await res.text()));
+      if (res.status() !== 200) throw Error("code " + res.status() + (await res.text()));
       await mail.goto("http://127.0.0.1:8025");
       const content = await mail
         .locator("article")
@@ -191,15 +172,11 @@ fs.mkdirSync(out, { recursive: true });
     await user.screenshot({ path: out + "/profile.png" });
     await user.getByRole("button", { name: "设置密码", exact: true }).click();
     await user.getByLabel("新密码", { exact: true }).fill("browser-secret-123");
-    await user
-      .getByLabel("确认新密码", { exact: true })
-      .fill("browser-secret-123");
+    await user.getByLabel("确认新密码", { exact: true }).fill("browser-secret-123");
     await user.getByRole("button", { name: "保存密码", exact: true }).click();
     await user.waitForURL("**/login");
     await user.getByPlaceholder("name@lab.edu").fill(address);
-    await user
-      .getByPlaceholder("请输入密码", { exact: true })
-      .fill("browser-secret-123");
+    await user.getByPlaceholder("请输入密码", { exact: true }).fill("browser-secret-123");
     await user.getByRole("button", { name: "进入工作台" }).click();
     await user.waitForURL("**/dashboard");
 

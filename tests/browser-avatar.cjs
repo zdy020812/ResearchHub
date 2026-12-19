@@ -7,9 +7,7 @@ const fs = require("fs"),
   assert = require("assert/strict");
 const root = path.resolve(__dirname, ".."),
   env = { ...process.env };
-for (const line of fs
-  .readFileSync(path.join(root, ".env"), "utf8")
-  .split("\n")) {
+for (const line of fs.readFileSync(path.join(root, ".env"), "utf8").split("\n")) {
   if (!line || line.startsWith("#")) continue;
   const i = line.indexOf("=");
   env[line.slice(0, i)] = line.slice(i + 1).replace(/^['"]|['"]$/g, "");
@@ -18,11 +16,7 @@ const email = `avatar-${crypto.randomUUID().slice(0, 8)}@example.org`,
   password = "temporary-avatar-secret",
   base = "http://127.0.0.1:5174",
   prefix = env.REDIS_PREFIX || "researchhub:";
-const avatarRoot = path.resolve(
-  root,
-  "backend",
-  env.AVATAR_STORAGE_ROOT || "../.data/avatars",
-);
+const avatarRoot = path.resolve(root, "backend", env.AVATAR_STORAGE_ROOT || "../.data/avatars");
 function sql(statement) {
   return cp
     .execFileSync(
@@ -58,11 +52,7 @@ let browser;
 async function imageLoaded(locator) {
   await locator.waitFor();
   await locator.evaluate((img) => img.decode());
-  assert.ok(
-    await locator.evaluate(
-      (img) => img.naturalWidth === 512 && img.naturalHeight === 512,
-    ),
-  );
+  assert.ok(await locator.evaluate((img) => img.naturalWidth === 512 && img.naturalHeight === 512));
 }
 async function upload(page, payload) {
   await page.getByRole("button", { name: "更换头像", exact: true }).click();
@@ -93,8 +83,7 @@ async function upload(page, payload) {
 }
 async function save(page, dialog) {
   const response = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/me/avatar") && r.request().method() === "POST",
+    (r) => r.url().endsWith("/api/me/avatar") && r.request().method() === "POST",
   );
   await dialog.getByRole("button", { name: "保存头像" }).click();
   const result = await response;
@@ -104,14 +93,8 @@ async function save(page, dialog) {
   await dialog.waitFor({ state: "hidden" });
   await imageLoaded(page.locator(".profileAvatarButton img"));
   await imageLoaded(page.locator("header img"));
-  assert.equal(
-    await page.locator(".profileAvatarButton img").getAttribute("src"),
-    user.avatar,
-  );
-  assert.equal(
-    await page.locator("header img").getAttribute("src"),
-    user.avatar,
-  );
+  assert.equal(await page.locator(".profileAvatarButton img").getAttribute("src"), user.avatar);
+  assert.equal(await page.locator("header img").getAttribute("src"), user.avatar);
   return user.avatar;
 }
 (async () => {
@@ -163,9 +146,7 @@ async function save(page, dialog) {
     await page.getByPlaceholder("请输入密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "进入工作台" }).click();
     await page.waitForURL("**/dashboard");
-    const session = (await context.cookies()).find(
-      (c) => c.name === "rh_session",
-    ).value;
+    const session = (await context.cookies()).find((c) => c.name === "rh_session").value;
     await page.goto(base + "/profile");
     await page.getByRole("button", { name: "更换头像", exact: true }).waitFor();
     assert.equal(await page.locator(".profileAvatarButton img").count(), 0);
@@ -213,16 +194,10 @@ async function save(page, dialog) {
     const first = await save(page, dialog);
     const firstKey = first.slice("/api/avatars/".length);
     assert.ok(fs.existsSync(path.join(avatarRoot, firstKey)));
-    assert.equal(
-      (await context.cookies()).find((c) => c.name === "rh_session").value,
-      session,
-    );
+    assert.equal((await context.cookies()).find((c) => c.name === "rh_session").value, session);
     await page.reload();
     await imageLoaded(page.locator(".profileAvatarButton img"));
-    await page
-      .getByText("头像已更新", { exact: true })
-      .first()
-      .waitFor({ state: "hidden" });
+    await page.getByText("头像已更新", { exact: true }).first().waitFor({ state: "hidden" });
     await page.screenshot({
       path: path.join(root, "docs/images/profile-avatar.png"),
       animations: "disabled",
@@ -241,25 +216,16 @@ async function save(page, dialog) {
       mimeType: "image/png",
       buffer: Buffer.from("broken image"),
     });
-    await dialog
-      .getByText("图片无法读取，请重新选择", { exact: true })
-      .waitFor();
-    assert.ok(
-      await dialog.getByRole("button", { name: "保存头像" }).isDisabled(),
-    );
+    await dialog.getByText("图片无法读取，请重新选择", { exact: true }).waitFor();
+    assert.ok(await dialog.getByRole("button", { name: "保存头像" }).isDisabled());
     await dialog.getByLabel("选择头像图片").setInputFiles({
       name: "large.png",
       mimeType: "image/png",
       buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
     });
-    await dialog
-      .getByText("请选择不超过 5 MB 的 JPG 或 PNG 图片", { exact: true })
-      .waitFor();
+    await dialog.getByText("请选择不超过 5 MB 的 JPG 或 PNG 图片", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: /取\s*消/ }).click();
-    assert.equal(
-      await page.locator(".profileAvatarButton img").getAttribute("src"),
-      first,
-    );
+    assert.equal(await page.locator(".profileAvatarButton img").getAttribute("src"), first);
     dialog = await upload(page, png);
     const second = await save(page, dialog);
     assert.notEqual(first, second);
@@ -303,17 +269,13 @@ async function save(page, dialog) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, -120);
     await page.waitForFunction(
-      () =>
-        Number(document.querySelector('input[aria-label="缩放图片"]').value) >
-        1,
+      () => Number(document.querySelector('input[aria-label="缩放图片"]').value) > 1,
     );
     await dialog.getByRole("button", { name: /重\s*置/ }).click();
     assert.equal(Number(await range.inputValue()), 1);
     // 放大后把原图拖向右，选择左侧红色区域，预览应从绿色变成红色。
     for (let i = 0; i < 4; i++)
-      await dialog
-        .getByRole("button", { name: "放大图片", exact: true })
-        .click();
+      await dialog.getByRole("button", { name: "放大图片", exact: true }).click();
     box = await region.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -324,15 +286,11 @@ async function save(page, dialog) {
     color = await pixel();
     assert.ok(color[0] > 210 && color[1] < 110 && color[2] < 110);
     // 键盘也可微调位置，并可复位。
-    const before = await dialog
-      .locator(".avatarCropImage")
-      .evaluate((img) => img.style.left);
+    const before = await dialog.locator(".avatarCropImage").evaluate((img) => img.style.left);
     await region.focus();
     await region.press("ArrowRight");
     assert.notEqual(
-      await dialog
-        .locator(".avatarCropImage")
-        .evaluate((img) => img.style.left),
+      await dialog.locator(".avatarCropImage").evaluate((img) => img.style.left),
       before,
     );
     await page.screenshot({
@@ -340,11 +298,7 @@ async function save(page, dialog) {
       fullPage: true,
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     // 手机单指拖动同一选区，选择右侧绿色；只保存最终裁剪结果。
     await region.scrollIntoViewIfNeeded();
     box = await region.boundingBox();
@@ -371,22 +325,17 @@ async function save(page, dialog) {
       fullPage: true,
     });
     const finalAvatar = await save(page, dialog);
-    const savedColor = await page
-      .locator(".profileAvatarButton img")
-      .evaluate((img) => {
-        const c = document.createElement("canvas");
-        c.width = 512;
-        c.height = 512;
-        const context = c.getContext("2d");
-        context.drawImage(img, 0, 0);
-        return Array.from(context.getImageData(256, 256, 1, 1).data);
-      });
+    const savedColor = await page.locator(".profileAvatarButton img").evaluate((img) => {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const context = c.getContext("2d");
+      context.drawImage(img, 0, 0);
+      return Array.from(context.getImageData(256, 256, 1, 1).data);
+    });
     assert.deepEqual(savedColor, color);
     assert.equal((await context.request.get(base + second)).status(), 404);
-    await page
-      .getByText("头像已更新", { exact: true })
-      .first()
-      .waitFor({ state: "hidden" });
+    await page.getByText("头像已更新", { exact: true }).first().waitFor({ state: "hidden" });
     await page.screenshot({
       path: path.join(root, "docs/images/profile-avatar-mobile.png"),
       fullPage: true,
@@ -394,8 +343,7 @@ async function save(page, dialog) {
     await page.getByRole("button", { name: "更换头像", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "更换头像" });
     const removed = page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/me/avatar") && r.request().method() === "DELETE",
+      (r) => r.url().endsWith("/api/me/avatar") && r.request().method() === "DELETE",
     );
     await dialog.getByRole("button", { name: "恢复默认" }).click();
     assert.equal((await removed).status(), 200);
@@ -407,9 +355,7 @@ async function save(page, dialog) {
     assert.equal(await page.locator(".profileAvatarButton img").count(), 0);
     assert.equal((await context.request.get(base + finalAvatar)).status(), 404);
     assert.equal(
-      fs.existsSync(
-        path.join(avatarRoot, finalAvatar.slice("/api/avatars/".length)),
-      ),
+      fs.existsSync(path.join(avatarRoot, finalAvatar.slice("/api/avatars/".length))),
       false,
     );
     const anonymous = await browser.newContext();
@@ -422,9 +368,7 @@ async function save(page, dialog) {
     if (browser) await browser.close();
     const id = sql(`SELECT id FROM app_user WHERE email='${email}'`);
     if (id) {
-      const current = sql(
-        `SELECT COALESCE(avatar,'') FROM app_user WHERE id=${Number(id)}`,
-      );
+      const current = sql(`SELECT COALESCE(avatar,'') FROM app_user WHERE id=${Number(id)}`);
       if (current) stored.add(current);
       const set = prefix + "auth:user:sessions:" + id,
         tokens = redis("SMEMBERS", set).split("\n").filter(Boolean);
@@ -441,9 +385,7 @@ async function save(page, dialog) {
     }
     redis(
       "DEL",
-      prefix +
-        "rate:login:email:" +
-        crypto.createHash("sha256").update(email).digest("hex"),
+      prefix + "rate:login:email:" + crypto.createHash("sha256").update(email).digest("hex"),
     );
   }
 })().catch((e) => {

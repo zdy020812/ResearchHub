@@ -255,3 +255,20 @@ MySQL持久化事实，Redis的ZSet、Set、Bitmap、HLL作为可重建投影。
 正文图片还可改写为 `<img src="原图片地址" width="50%" />` 或 `width="300"`，设置百分比/像素显示宽度，高度自动且不超出容器；支持预览、发布详情和管理员预览。
 
 「每日签到」已升级为 [我的打卡](http://127.0.0.1:5174/attendance)：当天可以反复签到/签退，记录本次位置及精确服务器时间，累计每段时长；管理员在 [打卡管理](http://127.0.0.1:5174/admin/attendance) 查看每位成员明细。定位失败可注明原因，不伪造位置。社区图片上传上限为10MB。使用与API边界见 [定位打卡说明](docs/ATTENDANCE.md)。
+
+## 初学者源码阅读
+
+后端Java类与方法、前端组件和关键数据流已补充中文注释。建议先阅读 [源码导读](docs/CODE_READING_GUIDE.md)，沿一次改昵称请求理解 Controller、Service、数据库与前端，再学习事务、后台任务和资料问答。
+
+## 统一代码格式
+
+Java、React/TypeScript、CSS、Maven XML与浏览器测试使用同一份 [Prettier配置](.prettierrc.mjs)，统一两空格缩进、100列目标行宽、换行和空格。工具作为前端开发依赖固定版本，执行一次 `./scripts/frontend.sh ci` 即可安装。此前补充的中文注释也会保留。
+
+```bash
+# 在项目根目录执行：整理前后端及相关测试源码
+./scripts/frontend.sh run format
+# 只检查，不修改文件；适合提交前或CI使用
+./scripts/frontend.sh run format:check
+```
+
+格式化范围由 `frontend/package.json` 的脚本明确列出。已执行的Flyway迁移、原始资料、运行数据、第三方依赖和生成文件不参与格式化，避免修改迁移校验和或批量重写用户数据。编辑器可读取 [.editorconfig](.editorconfig) 使用一致的基础缩进与换行规则。

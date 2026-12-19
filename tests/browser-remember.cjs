@@ -8,9 +8,7 @@ const fs = require("fs"),
   assert = require("assert/strict");
 const root = path.resolve(__dirname, "..");
 const env = { ...process.env };
-for (const line of fs
-  .readFileSync(path.join(root, ".env"), "utf8")
-  .split("\n")) {
+for (const line of fs.readFileSync(path.join(root, ".env"), "utf8").split("\n")) {
   if (line && !line.startsWith("#")) {
     const i = line.indexOf("=");
     env[line.slice(0, i)] = line.slice(i + 1).replace(/^['"]|['"]$/g, "");
@@ -79,8 +77,7 @@ async function login(page, remember) {
   await page.getByPlaceholder("name@lab.edu").fill(email);
   await page.getByPlaceholder("请输入密码", { exact: true }).fill(password);
   const response = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/auth/login") && r.request().method() === "POST",
+    (r) => r.url().endsWith("/api/auth/login") && r.request().method() === "POST",
   );
   await page.getByRole("button", { name: "进入工作台" }).click();
   const result = await response;
@@ -103,21 +100,13 @@ async function login(page, remember) {
     assert.ok(session.httpOnly);
     assert.ok(session.expires - Date.now() / 1000 > 604700);
     const key =
-      prefix +
-      "auth:session:" +
-      crypto.createHash("sha256").update(session.value).digest("hex");
+      prefix + "auth:session:" + crypto.createHash("sha256").update(session.value).digest("hex");
     assert.ok(Number(rcli("TTL", key)) > 604700);
     assert.equal(
-      await page.evaluate(() =>
-        localStorage.getItem("researchhub:remembered-email"),
-      ),
+      await page.evaluate(() => localStorage.getItem("researchhub:remembered-email")),
       email,
     );
-    assert.ok(
-      !(await page.evaluate(() => JSON.stringify(localStorage))).includes(
-        password,
-      ),
-    );
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(password));
     await context.close();
     context = null;
     context = await launch();
@@ -128,19 +117,14 @@ async function login(page, remember) {
     await page.getByRole("button", { name: /退\s*出/ }).click();
     await page.waitForURL("**/login");
     assert.equal(rcli("EXISTS", key), "0");
-    assert.equal(
-      await page.getByPlaceholder("name@lab.edu").inputValue(),
-      email,
-    );
+    assert.equal(await page.getByPlaceholder("name@lab.edu").inputValue(), email);
     await login(page, false);
     cookies = await context.cookies(base);
     const short = cookies.find((c) => c.name === "rh_session");
     assert.ok(short.expires - Date.now() / 1000 <= 1800);
     assert.ok(short.expires - Date.now() / 1000 > 1750);
     assert.equal(
-      await page.evaluate(() =>
-        localStorage.getItem("researchhub:remembered-email"),
-      ),
+      await page.evaluate(() => localStorage.getItem("researchhub:remembered-email")),
       null,
     );
     await page.getByRole("button", { name: /退\s*出/ }).click();
@@ -161,9 +145,7 @@ async function login(page, remember) {
     }
     rcli(
       "DEL",
-      prefix +
-        "rate:login:email:" +
-        crypto.createHash("sha256").update(email).digest("hex"),
+      prefix + "rate:login:email:" + crypto.createHash("sha256").update(email).digest("hex"),
     );
     fs.rmSync(profile, { recursive: true, force: true });
   }

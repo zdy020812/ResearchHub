@@ -7,9 +7,7 @@ const fs = require("fs"),
   assert = require("assert/strict");
 const root = path.resolve(__dirname, ".."),
   env = { ...process.env };
-for (const line of fs
-  .readFileSync(path.join(root, ".env"), "utf8")
-  .split("\n")) {
+for (const line of fs.readFileSync(path.join(root, ".env"), "utf8").split("\n")) {
   if (!line || line.startsWith("#")) continue;
   const i = line.indexOf("=");
   env[line.slice(0, i)] = line.slice(i + 1).replace(/^['"]|['"]$/g, "");
@@ -74,9 +72,7 @@ async function update(page, value, expected) {
   assert.equal((await result.json()).nickname, expected);
   await dialog.waitFor({ state: "hidden" });
   await header(page, expected || email);
-  await page
-    .getByRole("heading", { name: expected || email, exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: expected || email, exact: true }).waitFor();
 }
 (async () => {
   try {
@@ -118,12 +114,8 @@ async function update(page, value, expected) {
     const page = await context.newPage();
     await login(page);
     await header(page, email);
-    await page
-      .getByRole("heading", { name: "你好，" + email, exact: true })
-      .waitFor();
-    const originalSession = (await context.cookies()).find(
-      (c) => c.name === "rh_session",
-    ).value;
+    await page.getByRole("heading", { name: "你好，" + email, exact: true }).waitFor();
+    const originalSession = (await context.cookies()).find((c) => c.name === "rh_session").value;
     // 第二个设备保留原登录态；改名不会让任何设备退出登录。
     const second = await browser.newContext();
     const secondPage = await second.newPage();
@@ -131,19 +123,14 @@ async function update(page, value, expected) {
     await page.goto(base + "/profile");
     await page.getByRole("button", { name: "修改昵称", exact: true }).waitFor();
     assert.equal(await page.getByText("用户 ID", { exact: true }).count(), 0);
-    await page
-      .locator(".nicknameRow")
-      .getByText("未设置", { exact: true })
-      .waitFor();
+    await page.locator(".nicknameRow").getByText("未设置", { exact: true }).waitFor();
     await update(page, "  " + nickname + "  ", nickname);
     assert.equal(
       (await context.cookies()).find((c) => c.name === "rh_session").value,
       originalSession,
     );
     await secondPage.reload();
-    await secondPage
-      .getByRole("heading", { name: "你好，" + nickname, exact: true })
-      .waitFor();
+    await secondPage.getByRole("heading", { name: "你好，" + nickname, exact: true }).waitFor();
     await page.reload();
     await page.getByRole("heading", { name: nickname, exact: true }).waitFor();
     await page.getByText("昵称已更新", { exact: true }).waitFor({ state: "hidden" });
@@ -152,9 +139,7 @@ async function update(page, value, expected) {
       fullPage: true,
     });
     await page.goto(base + "/dashboard");
-    await page
-      .getByRole("heading", { name: "你好，" + nickname, exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "你好，" + nickname, exact: true }).waitFor();
     await page.goto(base + "/admin/users");
     const row = page.getByRole("row").filter({ hasText: email });
     await row.getByText(nickname, { exact: true }).waitFor();
@@ -167,49 +152,30 @@ async function update(page, value, expected) {
     await dialog.getByRole("button", { name: /取\s*消/ }).click();
     await page.getByRole("button", { name: "修改昵称", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "修改昵称" });
-    assert.equal(
-      await dialog.getByLabel("昵称", { exact: true }).inputValue(),
-      nickname,
-    );
+    assert.equal(await dialog.getByLabel("昵称", { exact: true }).inputValue(), nickname);
     await dialog.getByRole("button", { name: /取\s*消/ }).click();
     // 长昵称在手机布局中仍可编辑，不把页面撑出屏幕。
     await page.setViewportSize({ width: 390, height: 844 });
     await update(page, "研".repeat(40), "研".repeat(40));
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.getByText("昵称已更新", { exact: true }).waitFor({ state: "hidden" });
     await page.screenshot({
       path: path.join(root, "docs/images/profile-nickname-mobile.png"),
       fullPage: true,
     });
     await update(page, "", "");
-    await page
-      .locator(".nicknameRow")
-      .getByText("未设置", { exact: true })
-      .waitFor();
+    await page.locator(".nicknameRow").getByText("未设置", { exact: true }).waitFor();
     await page.reload();
     await header(page, email);
     await page.getByRole("heading", { name: email, exact: true }).waitFor();
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.goto(base + "/admin/users");
     const fallbackRow = page.getByRole("row").filter({ hasText: email });
     await fallbackRow.getByText(email, { exact: true }).waitFor();
-    assert.equal(
-      await fallbackRow.getByText(email, { exact: true }).count(),
-      1,
-    );
+    assert.equal(await fallbackRow.getByText(email, { exact: true }).count(), 1);
     await secondPage.reload();
-    await secondPage
-      .getByRole("heading", { name: "你好，" + email, exact: true })
-      .waitFor();
+    await secondPage.getByRole("heading", { name: "你好，" + email, exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
       "PASS: email fallback; hidden user ID; nickname edit/trim/cancel/clear; immediate header/dashboard/profile/admin display; persistence; second device remains signed in; mobile long nickname layout; no page errors",
@@ -227,9 +193,7 @@ async function update(page, value, expected) {
     }
     redis(
       "DEL",
-      prefix +
-        "rate:login:email:" +
-        crypto.createHash("sha256").update(email).digest("hex"),
+      prefix + "rate:login:email:" + crypto.createHash("sha256").update(email).digest("hex"),
     );
   }
 })().catch((error) => {

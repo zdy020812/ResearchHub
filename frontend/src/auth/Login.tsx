@@ -1,21 +1,18 @@
+/**
+ * 邮箱验证码与密码登录页。表单状态、发送倒计时和提交中状态保存在组件内，登录成功把用户交回 App。
+ * 记住邮箱和记住登录是不同选项：前者辅助输入，真正的登录有效期由服务端会话决定。
+ */
 import { useEffect, useState } from "react";
-import {
-  Button,
-  Card,
-  Checkbox,
-  Form,
-  Input,
-  message,
-  Space,
-  Tabs,
-  Typography,
-} from "antd";
+import { Button, Card, Checkbox, Form, Input, message, Space, Tabs, Typography } from "antd";
 import { BookOutlined, LockOutlined, MailOutlined } from "@ant-design/icons";
 import { api, type User } from "../api";
 const { Title, Paragraph } = Typography;
 
 type Mode = "PASSWORD" | "CODE";
 const EMAIL_KEY = "researchhub:remembered-email";
+/**
+ * 读取本地保存的邮箱辅助输入，不将其作为登录凭据。
+ */
 function savedEmail() {
   try {
     return localStorage.getItem(EMAIL_KEY) ?? "";
@@ -23,6 +20,9 @@ function savedEmail() {
     return "";
   }
 }
+/**
+ * 渲染Login组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [form] = Form.useForm();
   const [rememberMe, setRememberMe] = useState(true);
@@ -32,14 +32,14 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
   const [now, setNow] = useState(Date.now());
   const email = Form.useWatch("email", form)?.trim().toLowerCase() ?? "";
-  const seconds = Math.max(
-    0,
-    Math.ceil(((cooldowns[email] ?? 0) - now) / 1000),
-  );
+  const seconds = Math.max(0, Math.ceil(((cooldowns[email] ?? 0) - now) / 1000));
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+  /**
+   * 执行当前发送操作，并更新倒计时或消息状态。
+   */
   async function send() {
     try {
       await form.validateFields(["email"]);
@@ -57,11 +57,10 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
       setSending(false);
     }
   }
-  async function submit(values: {
-    email: string;
-    code?: string;
-    password?: string;
-  }) {
+  /**
+   * 提交当前表单，避免重复操作并处理服务端错误。
+   */
+  async function submit(values: { email: string; code?: string; password?: string }) {
     try {
       setBusy(true);
       const body =
@@ -151,15 +150,9 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
             <Form.Item
               name="email"
               label="邮箱地址"
-              rules={[
-                { required: true, type: "email", message: "请输入有效邮箱" },
-              ]}
+              rules={[{ required: true, type: "email", message: "请输入有效邮箱" }]}
             >
-              <Input
-                size="large"
-                placeholder="name@lab.edu"
-                autoComplete="username"
-              />
+              <Input size="large" placeholder="name@lab.edu" autoComplete="username" />
             </Form.Item>
             {mode === "PASSWORD" ? (
               <Form.Item

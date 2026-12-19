@@ -1,3 +1,7 @@
+/**
+ * 资料库列表与上传/编辑/收藏/发布流程。私人、公共和管理范围共用页面骨架，通过接口范围区分数据。
+ * 上传使用 FormData，元数据编辑带 revision；选择文件不代表公开，预览与描述详情由独立组件负责。
+ */
 import { Link } from "react-router-dom";
 import { indexLabel } from "../ai/types";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -37,6 +41,9 @@ import DocumentSummary from "./DocumentSummary";
 import DocumentDetails from "./DocumentDetails";
 const Preview = lazy(() => import("./Preview"));
 const { Title, Text } = Typography;
+/**
+ * 渲染Library组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
+ */
 export default function Library({ admin = false }: { admin?: boolean }) {
   const [scope, setScope] = useState("private"),
     [search, setSearch] = useState(""),
@@ -66,9 +73,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     setTags([]);
     setTagsLoading(true);
     setTagsError(false);
-    api<string[]>(
-      admin ? "/admin/documents/tags" : `/documents/tags?scope=${scope}`,
-    )
+    api<string[]>(admin ? "/admin/documents/tags" : `/documents/tags?scope=${scope}`)
       .then((values) => {
         if (active) {
           setTags(values);
@@ -123,9 +128,15 @@ export default function Library({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     setPage(1);
   }, [tagQuery]);
+  /**
+   * 按当前查询条件重新加载服务端数据。
+   */
   function reload() {
     setRefresh((v) => v + 1);
   }
+  /**
+   * 以FormData上传文件，浏览器负责multipart编码。
+   */
   function upload() {
     setEditing(undefined);
     setFile(undefined);
@@ -134,12 +145,18 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     form.setFieldsValue({ tags: [] });
     setOpen(true);
   }
+  /**
+   * 把选中对象转为表单草稿，保留修订版本供保存校验。
+   */
   function edit(view: DocumentView) {
     setEditing(view);
     form.resetFields();
     form.setFieldsValue(view.document);
     setOpen(true);
   }
+  /**
+   * 提交当前草稿；成功后刷新数据，失败保留输入供继续修改。
+   */
   async function save() {
     try {
       const values = await form.validateFields();
@@ -186,6 +203,9 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       setBusy(false);
     }
   }
+  /**
+   * 设置收藏目标状态，成功后刷新对应展示。
+   */
   async function favorite(view: DocumentView) {
     try {
       await api(`/documents/${view.document.id}/favorite`, {
@@ -196,6 +216,9 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       message.error((e as Error).message);
     }
   }
+  /**
+   * 确认后删除当前对象，完成后刷新列表。
+   */
   function remove(view: DocumentView) {
     Modal.confirm({
       title: "删除这份文档？",
@@ -205,10 +228,9 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       cancelText: "取消",
       onOk: async () => {
         try {
-          await api(
-            `/documents/${view.document.id}?revision=${view.document.revision}`,
-            { method: "DELETE" },
-          );
+          await api(`/documents/${view.document.id}?revision=${view.document.revision}`, {
+            method: "DELETE",
+          });
           message.success("文档已删除");
           if (rows.length === 1 && page > 1) setPage((p) => p - 1);
           else reload();
@@ -218,6 +240,9 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       },
     });
   }
+  /**
+   * 确认后更改资料公开状态。
+   */
   function publish(view: DocumentView) {
     const published = view.document.status !== "ACTIVE";
     Modal.confirm({
@@ -248,9 +273,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     <>
       <div className="pageHead">
         <div>
-          <div className="eyebrow">
-            {admin ? "PUBLIC KNOWLEDGE" : "RESEARCH LIBRARY"}
-          </div>
+          <div className="eyebrow">{admin ? "PUBLIC KNOWLEDGE" : "RESEARCH LIBRARY"}</div>
           <Title level={2}>{admin ? "公共知识库管理" : "资料库"}</Title>
           <Text type="secondary">
             {admin
@@ -259,12 +282,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
           </Text>
         </div>
         {(admin || scope === "private") && (
-          <Button
-            type="primary"
-            size="large"
-            icon={<PlusOutlined />}
-            onClick={upload}
-          >
+          <Button type="primary" size="large" icon={<PlusOutlined />} onClick={upload}>
             {admin ? "导入公共文档" : "上传文档"}
           </Button>
         )}
@@ -355,35 +373,23 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                 <Card key={d.id} className="documentCard">
                   <div className="documentCardTop">
                     <span className={"documentFormat " + d.format}>
-                      {d.format === "PDF" ? (
-                        <FilePdfOutlined />
-                      ) : (
-                        <FileMarkdownOutlined />
-                      )}
+                      {d.format === "PDF" ? <FilePdfOutlined /> : <FileMarkdownOutlined />}
                     </span>
                     <Space>
-                      <Tag
-                        color={d.visibility === "PRIVATE" ? "blue" : "green"}
-                      >
+                      <Tag color={d.visibility === "PRIVATE" ? "blue" : "green"}>
                         {d.visibility === "PRIVATE" ? "仅自己可见" : "成员可见"}
                       </Tag>
                       {d.status === "UNPUBLISHED" && <Tag>已下架</Tag>}
                     </Space>
                   </div>
-                  <button
-                    className="documentTitle"
-                    onClick={() => setPreview(d.id)}
-                  >
+                  <button className="documentTitle" onClick={() => setPreview(d.id)}>
                     {d.title}
                   </button>
                   <div className="documentByline">
                     {d.authors || "未填写作者"}
                     {d.publicationYear ? ` · ${d.publicationYear}` : ""}
                   </div>
-                  <DocumentSummary
-                    description={d.description}
-                    onRead={() => setDetails(d.id)}
-                  />
+                  <DocumentSummary description={d.description} onRead={() => setDetails(d.id)} />
                   <div className="documentTags">
                     {d.tags.map((t) => (
                       <Tag
@@ -399,15 +405,25 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                   </div>
                   <div className="documentMeta">
                     {d.format}
-                    {d.pageCount ? ` · ${d.pageCount} 页` : ""} ·{" "}
-                    {(d.sizeBytes / 1024).toFixed(1)} KB
+                    {d.pageCount ? ` · ${d.pageCount} 页` : ""} · {(d.sizeBytes / 1024).toFixed(1)}{" "}
+                    KB
                   </div>
-                  {d.indexStatus !== "NOT_INDEXED" && <Tag color={d.indexStatus === "READY" ? "green" : "default"}>{indexLabel(d.indexStatus)}</Tag>}
+                  {d.indexStatus !== "NOT_INDEXED" && (
+                    <Tag color={d.indexStatus === "READY" ? "green" : "default"}>
+                      {indexLabel(d.indexStatus)}
+                    </Tag>
+                  )}
                   <div className="documentActions">
                     <Button type="link" onClick={() => setPreview(d.id)}>
                       预览
                     </Button>
-                    <Button type="link"><Link to={`/chat?document=${d.id}&scope=${d.visibility === "PUBLIC" ? "public" : "private"}`}>{d.indexStatus === "READY" ? "AI 问答" : "AI 索引"}</Link></Button>
+                    <Button type="link">
+                      <Link
+                        to={`/chat?document=${d.id}&scope=${d.visibility === "PUBLIC" ? "public" : "private"}`}
+                      >
+                        {d.indexStatus === "READY" ? "AI 问答" : "AI 索引"}
+                      </Link>
+                    </Button>
                     <Button
                       type="text"
                       aria-label={view.favorite ? "取消收藏" : "收藏"}
@@ -468,14 +484,13 @@ export default function Library({ admin = false }: { admin?: boolean }) {
         />
       )}
       <div className="libraryFootnote">
-        支持 PDF 与 Markdown 预览、文档解析与向量检索。进入 AI 科研问答后可建立索引、选择资料并查看原文引用。
+        支持 PDF 与 Markdown 预览、文档解析与向量检索。进入 AI
+        科研问答后可建立索引、选择资料并查看原文引用。
       </div>
       <Modal
         open={open}
         width={620}
-        title={
-          editing ? "编辑文档信息" : admin ? "导入公共文档" : "上传私人文档"
-        }
+        title={editing ? "编辑文档信息" : admin ? "导入公共文档" : "上传私人文档"}
         onCancel={() => !busy && setOpen(false)}
         onOk={save}
         okText={editing ? "保存" : "确认上传"}
@@ -484,30 +499,18 @@ export default function Library({ admin = false }: { admin?: boolean }) {
         maskClosable={!busy}
         closable={!busy}
       >
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          style={{ marginTop: 20 }}
-        >
+        <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 20 }}>
           {!editing && (
             <div style={{ marginBottom: 20 }}>
               <Upload.Dragger
                 accept=".pdf,.md,.markdown"
                 maxCount={1}
                 disabled={busy}
-                fileList={
-                  file
-                    ? [{ uid: "selected", name: file.name, status: "done" }]
-                    : []
-                }
+                fileList={file ? [{ uid: "selected", name: file.name, status: "done" }] : []}
                 beforeUpload={(selected) => {
                   setFile(selected);
                   if (!form.getFieldValue("title"))
-                    form.setFieldValue(
-                      "title",
-                      selected.name.replace(/\.(pdf|md|markdown)$/i, ""),
-                    );
+                    form.setFieldValue("title", selected.name.replace(/\.(pdf|md|markdown)$/i, ""));
                   return false;
                 }}
                 onRemove={() => {
@@ -516,14 +519,10 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                 }}
               >
                 <p>
-                  <CloudUploadOutlined
-                    style={{ fontSize: 30, color: "#315fa8" }}
-                  />
+                  <CloudUploadOutlined style={{ fontSize: 30, color: "#315fa8" }} />
                 </p>
                 <p>点击选择或拖拽文件到这里</p>
-                <Text type="secondary">
-                  PDF 最大 20 MB，UTF-8 Markdown 最大 2 MB
-                </Text>
+                <Text type="secondary">PDF 最大 20 MB，UTF-8 Markdown 最大 2 MB</Text>
               </Upload.Dragger>
             </div>
           )}
@@ -551,21 +550,13 @@ export default function Library({ admin = false }: { admin?: boolean }) {
             rules={[
               {
                 validator: (_, v: string[]) =>
-                  !v ||
-                  (v.length <= 12 &&
-                    v.every((t) => t.trim().length > 0 && t.length <= 30))
+                  !v || (v.length <= 12 && v.every((t) => t.trim().length > 0 && t.length <= 30))
                     ? Promise.resolve()
-                    : Promise.reject(
-                        new Error("最多 12 个标签，每个 1～30 字符"),
-                      ),
+                    : Promise.reject(new Error("最多 12 个标签，每个 1～30 字符")),
               },
             ]}
           >
-            <Select
-              mode="tags"
-              tokenSeparators={[",", "，"]}
-              placeholder="输入标签后按回车"
-            />
+            <Select mode="tags" tokenSeparators={[",", "，"]} placeholder="输入标签后按回车" />
           </Form.Item>
           <Form.Item name="description" label="描述">
             <Input.TextArea rows={3} maxLength={2000} showCount />
@@ -577,9 +568,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
               rules={[
                 {
                   validator: (_, v) =>
-                    v
-                      ? Promise.resolve()
-                      : Promise.reject(new Error("请确认文档公开授权")),
+                    v ? Promise.resolve() : Promise.reject(new Error("请确认文档公开授权")),
                 },
               ]}
             >
@@ -602,11 +591,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       )}
       {preview !== undefined && (
         <Suspense fallback={<Spin />}>
-          <Preview
-            key={preview}
-            id={preview}
-            onClose={() => setPreview(undefined)}
-          />
+          <Preview key={preview} id={preview} onClose={() => setPreview(undefined)} />
         </Suspense>
       )}
     </>

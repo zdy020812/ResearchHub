@@ -1,3 +1,7 @@
+/**
+ * 资料库接口类型与请求封装。统一元数据、列表、文件上传等跨组件契约。
+ * FormData 传二进制，JSON 传元数据；不要手工拼 multipart 边界。
+ */
 import { api } from "../api";
 export type Metadata = {
   id: number;
@@ -40,10 +44,7 @@ export async function uploadDocument(
   await api("/auth/csrf");
   const form = new FormData();
   form.append("file", file);
-  form.append(
-    "metadata",
-    new Blob([JSON.stringify(metadata)], { type: "application/json" }),
-  );
+  form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", isPublic ? "/api/admin/documents" : "/api/documents");
@@ -55,8 +56,7 @@ export async function uploadDocument(
         ?.split("=")[1] ?? "";
     xhr.setRequestHeader("X-CSRF-Token", csrf);
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable)
-        progress(Math.min(99, Math.round((100 * e.loaded) / e.total)));
+      if (e.lengthComputable) progress(Math.min(99, Math.round((100 * e.loaded) / e.total)));
     };
     xhr.timeout = 60000;
     xhr.onload = () => {

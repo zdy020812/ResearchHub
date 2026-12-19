@@ -7,9 +7,7 @@ const fs = require("fs"),
   assert = require("assert/strict");
 const root = path.resolve(__dirname, ".."),
   env = { ...process.env };
-for (const line of fs
-  .readFileSync(path.join(root, ".env"), "utf8")
-  .split("\n")) {
+for (const line of fs.readFileSync(path.join(root, ".env"), "utf8").split("\n")) {
   if (!line || line.startsWith("#")) continue;
   const i = line.indexOf("=");
   env[line.slice(0, i)] = line.slice(i + 1).replace(/^['"]|['"]$/g, "");
@@ -60,18 +58,11 @@ function cleanup() {
     );
     // Stream 属于主服务，绝不删除整个 Stream；只移除属于本次明确任务 ID 的消息。
     if (rcli("TYPE", prefix + "stream:ai:tasks") === "stream") {
-      const entries = JSON.parse(
-        rcli("--json", "XRANGE", prefix + "stream:ai:tasks", "-", "+"),
-      );
+      const entries = JSON.parse(rcli("--json", "XRANGE", prefix + "stream:ai:tasks", "-", "+"));
       for (const [message, fields] of entries) {
         const index = fields.indexOf("taskId");
         if (index >= 0 && ids.has(fields[index + 1])) {
-          rcli(
-            "XACK",
-            prefix + "stream:ai:tasks",
-            prefix + "ai-workers",
-            message,
-          );
+          rcli("XACK", prefix + "stream:ai:tasks", prefix + "ai-workers", message);
           rcli("XDEL", prefix + "stream:ai:tasks", message);
         }
       }
@@ -85,17 +76,10 @@ function cleanup() {
       "DEL",
       sessionSet,
       ...tokens.map((t) => prefix + "auth:session:" + t),
-      prefix +
-        "rate:login:email:" +
-        crypto.createHash("sha256").update(email).digest("hex"),
+      prefix + "rate:login:email:" + crypto.createHash("sha256").update(email).digest("hex"),
     );
-    for (const pattern of [
-      `${prefix}ai:quota:${uid}:*`,
-      `${prefix}ai:idem:${uid}:*`,
-    ]) {
-      const keys = rcli("--scan", "--pattern", pattern)
-        .split("\n")
-        .filter(Boolean);
+    for (const pattern of [`${prefix}ai:quota:${uid}:*`, `${prefix}ai:idem:${uid}:*`]) {
+      const keys = rcli("--scan", "--pattern", pattern).split("\n").filter(Boolean);
       if (keys.length) rcli("DEL", ...keys);
     }
   }
@@ -105,10 +89,7 @@ const errors = [];
 (async () => {
   try {
     fs.mkdirSync(path.join(root, ".run"), { recursive: true });
-    const log = fs.openSync(
-      path.join(root, ".run/m3-browser-fixtures.log"),
-      "w",
-    );
+    const log = fs.openSync(path.join(root, ".run/m3-browser-fixtures.log"), "w");
     const javaHome = cp
       .execFileSync("/usr/libexec/java_home", ["-v", "17"], {
         encoding: "utf8",
@@ -144,8 +125,7 @@ const errors = [];
       admin = await browser.newPage({
         viewport: { width: 1440, height: 1000 },
       });
-    for (const page of [owner, admin])
-      page.on("pageerror", (e) => errors.push(e.message));
+    for (const page of [owner, admin]) page.on("pageerror", (e) => errors.push(e.message));
     async function login(page, email) {
       await page.goto(base + "/login");
       await page.getByPlaceholder("name@lab.edu").fill(email);
@@ -157,12 +137,8 @@ const errors = [];
       await page.getByRole("button", { name: /创建模拟任务/ }).click();
       const modal = page.getByRole("dialog", { name: "创建模拟任务" });
       await modal.getByLabel("任务标题", { exact: true }).fill(title);
-      await modal
-        .getByLabel("任务输入", { exact: true })
-        .fill("PRIVATE-M3-INPUT-" + suffix);
-      await modal
-        .getByLabel("演示时长（秒）", { exact: true })
-        .fill(String(duration));
+      await modal.getByLabel("任务输入", { exact: true }).fill("PRIVATE-M3-INPUT-" + suffix);
+      await modal.getByLabel("演示时长（秒）", { exact: true }).fill(String(duration));
       if (scenario === "FAIL") {
         await modal.getByLabel("模拟场景", { exact: true }).press("ArrowDown");
         await page
@@ -175,9 +151,7 @@ const errors = [];
     async function save(page, modal) {
       const [result] = await Promise.all([
         page.waitForResponse(
-          (r) =>
-            r.url().endsWith("/api/ai/tasks") &&
-            r.request().method() === "POST",
+          (r) => r.url().endsWith("/api/ai/tasks") && r.request().method() === "POST",
         ),
         modal.getByRole("button", { name: "提交任务", exact: true }).click(),
       ]);
@@ -191,14 +165,9 @@ const errors = [];
     }
     await login(owner, ownerEmail);
     await owner.goto(base + "/tasks");
-    await owner
-      .getByRole("heading", { name: "任务中心", exact: true })
-      .waitFor();
+    await owner.getByRole("heading", { name: "任务中心", exact: true }).waitFor();
     await owner.getByText("执行服务在线", { exact: true }).waitFor();
-    assert.equal(
-      (await owner.request.get(base + "/api/admin/tasks")).status(),
-      403,
-    );
+    assert.equal((await owner.request.get(base + "/api/admin/tasks")).status(), 403);
     // 首次请求真实受理后丢弃响应，再点击重试；必须使用同一 key、同一任务 ID。
     const keys = [];
     let firstId,
@@ -216,16 +185,11 @@ const errors = [];
     });
     let modal = await create(owner, "网络重试后的同一任务", "SUCCESS", 3);
     await modal.getByRole("button", { name: "提交任务", exact: true }).click();
-    await modal
-      .getByText("网络连接失败，请确认服务已启动", { exact: true })
-      .waitFor();
-    await modal
-      .locator(".ant-modal-footer .ant-btn-primary:not(.ant-btn-loading)")
-      .waitFor();
+    await modal.getByText("网络连接失败，请确认服务已启动", { exact: true }).waitFor();
+    await modal.locator(".ant-modal-footer .ant-btn-primary:not(.ant-btn-loading)").waitFor();
     const [retried] = await Promise.all([
       owner.waitForResponse(
-        (r) =>
-          r.url().endsWith("/api/ai/tasks") && r.request().method() === "POST",
+        (r) => r.url().endsWith("/api/ai/tasks") && r.request().method() === "POST",
       ),
       modal.getByRole("button", { name: "重试提交", exact: true }).click(),
     ]);
@@ -235,38 +199,27 @@ const errors = [];
     await owner.unroute("**/api/ai/tasks");
     await modal.waitFor({ state: "hidden" });
     let details = owner.locator(".taskDetailDrawer");
-    await details
-      .getByRole("heading", { name: "模拟任务结果", exact: true })
-      .waitFor();
+    await details.getByRole("heading", { name: "模拟任务结果", exact: true }).waitFor();
     await details.getByText("已完成", { exact: true }).waitFor();
-    await owner
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await owner.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await owner.screenshot({
       path: path.join(root, "docs/images/m3a-task-result.png"),
     });
     await closeDetail(owner);
     await owner.waitForFunction(
-      () =>
-        document.querySelectorAll(".taskQuotaGrid strong")[2]?.textContent ===
-        "19",
+      () => document.querySelectorAll(".taskQuotaGrid strong")[2]?.textContent === "19",
     );
     modal = await create(owner, "模拟失败任务", "FAIL", 1);
     const failureId = await save(owner, modal);
     details = owner.locator(".taskDetailDrawer");
     await details.getByText("模拟任务执行失败", { exact: true }).waitFor();
-    await details
-      .getByRole("button", { name: "用相同内容新建", exact: true })
-      .click();
+    await details.getByRole("button", { name: "用相同内容新建", exact: true }).click();
     modal = owner.getByRole("dialog", { name: "创建模拟任务" });
     assert.equal(
       await modal.getByLabel("任务输入", { exact: true }).inputValue(),
       "PRIVATE-M3-INPUT-" + suffix,
     );
-    await modal
-      .getByLabel("任务标题", { exact: true })
-      .fill("可取消的运行任务");
+    await modal.getByLabel("任务标题", { exact: true }).fill("可取消的运行任务");
     await modal.getByLabel("演示时长（秒）", { exact: true }).fill("8");
     await modal.getByLabel("模拟场景", { exact: true }).press("ArrowDown");
     await owner
@@ -277,9 +230,7 @@ const errors = [];
     assert.notEqual(cancelId, failureId);
     details = owner.locator(".taskDetailDrawer");
     await details.getByText("执行中", { exact: true }).waitFor();
-    await details
-      .getByRole("button", { name: "取消任务", exact: true })
-      .click();
+    await details.getByRole("button", { name: "取消任务", exact: true }).click();
     await owner
       .getByRole("dialog", { name: "取消这项任务？" })
       .getByRole("button", { name: "确认取消", exact: true })
@@ -287,9 +238,7 @@ const errors = [];
     await details.getByText("任务已取消", { exact: true }).waitFor();
     await closeDetail(owner);
     await owner.reload();
-    await owner
-      .getByRole("button", { name: "网络重试后的同一任务", exact: true })
-      .click();
+    await owner.getByRole("button", { name: "网络重试后的同一任务", exact: true }).click();
     await owner
       .locator(".taskDetailDrawer")
       .getByRole("heading", { name: "模拟任务结果", exact: true })
@@ -303,22 +252,15 @@ const errors = [];
       .click();
     await owner.waitForFunction(
       () =>
-        document.querySelectorAll(
-          ".taskListCard .ant-table-tbody tr[data-row-key]",
-        ).length === 1,
+        document.querySelectorAll(".taskListCard .ant-table-tbody tr[data-row-key]").length === 1,
     );
     await owner.locator(".taskToolbar .ant-select").hover();
     await owner.locator(".taskToolbar .ant-select-clear").click();
     await owner.waitForFunction(
       () =>
-        document.querySelectorAll(
-          ".taskListCard .ant-table-tbody tr[data-row-key]",
-        ).length === 3,
+        document.querySelectorAll(".taskListCard .ant-table-tbody tr[data-row-key]").length === 3,
     );
-    await owner
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    await owner.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await owner.screenshot({
       path: path.join(root, "docs/images/m3a-task-center.png"),
     });
@@ -355,32 +297,19 @@ const errors = [];
     const adminCancelId = await save(owner, modal);
     await login(admin, adminEmail);
     await admin.goto(base + "/admin/tasks");
-    await admin
-      .getByRole("heading", { name: "任务运维", exact: true })
-      .waitFor();
-    const row = admin
-      .getByRole("row")
-      .filter({ hasText: adminCancelId.slice(0, 8) });
+    await admin.getByRole("heading", { name: "任务运维", exact: true }).waitFor();
+    const row = admin.getByRole("row").filter({ hasText: adminCancelId.slice(0, 8) });
     await row.getByRole("button", { name: /取\s*消/, exact: true }).click();
     await admin
       .getByRole("dialog", { name: "取消这项任务？" })
       .getByRole("button", { name: "确认取消", exact: true })
       .click();
-    await owner
-      .locator(".taskDetailDrawer")
-      .getByText("任务已取消", { exact: true })
-      .waitFor();
+    await owner.locator(".taskDetailDrawer").getByText("任务已取消", { exact: true }).waitFor();
     const adminText = await admin.locator("body").innerText();
     assert.ok(!adminText.includes("PRIVATE-M3-INPUT-" + suffix));
     assert.ok(!adminText.includes("网络重试后的同一任务"));
-    assert.equal(
-      (await admin.request.get(base + "/api/ai/tasks/" + firstId)).status(),
-      404,
-    );
-    await admin
-      .locator(".ant-message-notice")
-      .last()
-      .waitFor({ state: "hidden" });
+    assert.equal((await admin.request.get(base + "/api/ai/tasks/" + firstId)).status(), 404);
+    await admin.locator(".ant-message-notice").last().waitFor({ state: "hidden" });
     await admin.screenshot({
       path: path.join(root, "docs/images/m3a-admin-tasks.png"),
     });
