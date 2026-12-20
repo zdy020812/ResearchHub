@@ -157,9 +157,12 @@ export default function TaskCenter({ admin = false }: { admin?: boolean }) {
   function cancel(task: TaskSummary) {
     Modal.confirm({
       title: "取消这项任务？",
-      content: task.admitted
-        ? "排队与等待任务会取消，运行任务停止后续步骤。本次受理仍计入当日任务次数。"
-        : "停止本次受理确认，尚未受理的任务不计次数。",
+      content:
+        task.taskType === "INDEX_DOCUMENT"
+          ? "排队与等待中的索引会取消，运行中的索引停止后续步骤。索引任务不限每日次数。"
+          : task.admitted
+            ? "排队与等待任务会取消，运行任务停止后续步骤。已受理的计次任务保留扣次。"
+            : "停止本次受理确认，尚未受理的任务不计次数。",
       okText: "确认取消",
       cancelText: "返回",
       okButtonProps: { danger: true },

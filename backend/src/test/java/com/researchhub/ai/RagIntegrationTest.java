@@ -77,6 +77,9 @@ class RagIntegrationTest {
   TaskRuntime runtime;
 
   @Autowired
+  TaskDiagnostics diagnostics;
+
+  @Autowired
   RagService rag;
 
   @Autowired
@@ -416,9 +419,110 @@ class RagIntegrationTest {
     assertEquals("READY", documents.detail(owner, doc).document().indexStatus());
     String id = ask(doc);
     assertEquals("RAG_ANSWER", repository.find(id, false).taskType());
-    assertEquals(1, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).used());
     assertEquals(1, repository.used(owner.id, runtime.day(), "CHAT_TURN"));
     assertTrue(tasks.detail(owner, id).mock());
+  }
+
+  @Test
+  void indexIsAdmittedAtZeroQuotaButStillUsesIdempotencyAndExecutionSlots() {
+    tasks.editQuota(admin, owner.id, new QuotaBody(0, 1), "index-exemption");
+    long firstDoc = upload(owner, "PRIVATE", "索引额度验收一");
+    long secondDoc = upload(owner, "PRIVATE", "索引额度验收二");
+    String key = "index-exemption-fixed-key";
+    var first = rag.index(owner, firstDoc, key, false, "test").task();
+    assertTrue(first.admitted());
+    assertEquals("QUEUED", first.status());
+    assertEquals(first.id(), rag.index(owner, firstDoc, key, false, "test").task().id());
+    assertEquals(
+      "INDEX_IN_PROGRESS",
+      assertThrows(ApiException.class, () ->
+        rag.index(owner, firstDoc, "index-exemption-other-key", false, "test")
+      ).code
+    );
+    var second = rag.index(owner, secondDoc, "index-exempt-second", false, "test").task();
+    assertTrue(second.admitted());
+    assertTrue(claim(first.id()).claimed());
+    // 即使没有每日次数限制，第二项索引仍然受到每用户一个运行槽位的约束。
+    assertFalse(claim(second.id()).claimed());
+    assertEquals("RETRY_WAIT", repository.find(second.id(), false).status());
+    assertEquals("SLOT_WAIT", repository.find(second.id(), false).errorCode());
+    assertEquals(0, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).reserved());
+    assertEquals(0, tasks.quota(owner).remaining());
+    assertEquals(
+      0,
+      jdbc.queryForObject(
+        "SELECT COUNT(*) FROM quota_ledger WHERE user_id=?",
+        Integer.class,
+        owner.id
+      )
+    );
+    assertNull(redis.opsForValue().get(runtime.reservation(first.id())));
+
+    tasks.cancel(owner, second.id(), "test");
+    assertEquals("CANCELLED", repository.find(second.id(), false).status());
+    assertEquals(0, tasks.quota(owner).used());
+  }
+
+  @Test
+  void legacyIndexDebitsAndPendingReservationsAreExcludedWhileOtherQuotasStillApply() {
+    tasks.editQuota(admin, owner.id, new QuotaBody(1, 2), "index-exemption");
+    long doc = upload(owner, "PRIVATE", "旧索引流水");
+    String indexed = index(owner, doc);
+    // 模拟升级前的索引扣次流水；保留历史记录，但当前额度不能再扣这次。
+    repository.debit(indexed, owner.id, runtime.day());
+    long secondDoc = upload(owner, "PRIVATE", "待恢复的索引");
+    String pending = rag.index(owner, secondDoc, "index-legacy-pending", false, "test").task().id();
+    // 模拟旧版本在 Redis 预扣后、确认事务提交前中断的状态。
+    jdbc.update(
+      "UPDATE ai_task SET admitted=FALSE,status='CREATED',step='CONFIRMING' WHERE id=?",
+      pending
+    );
+    redis.opsForValue().set(runtime.reservation(pending), pending, java.time.Duration.ofMinutes(5));
+    assertEquals(0, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).reserved());
+    assertEquals(1, tasks.quota(owner).remaining());
+    tasks.maintain();
+    assertTrue(repository.find(pending, false).admitted());
+    assertEquals("QUEUED", repository.find(pending, false).status());
+    assertEquals(1, tasks.quota(owner).remaining());
+    assertEquals(
+      1,
+      jdbc.queryForObject(
+        "SELECT COUNT(*) FROM quota_ledger WHERE user_id=?",
+        Integer.class,
+        owner.id
+      )
+    );
+
+    var simulated = new Input("模拟额度验收", "检查计次规则", "SUCCESS", 1);
+    assertTrue(
+      tasks.submit(owner, "index-exemption-mock-one", simulated, "test").task().admitted()
+    );
+    assertEquals(1, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).remaining());
+    assertEquals(
+      429,
+      assertThrows(ApiException.class, () ->
+        tasks.submit(owner, "index-exemption-mock-two", simulated, "test")
+      ).status
+    );
+    String answer = ask(doc);
+    assertEquals("RAG_ANSWER", repository.find(answer, false).taskType());
+    assertEquals(1, repository.used(owner.id, runtime.day(), "CHAT_TURN"));
+    assertEquals(1, tasks.quota(owner).used());
+    // 管理员列表与成员自己的额度必须保持一致，历史索引 DEBIT 仍留在 SQL。
+    var rows = (List<?>) diagnostics.users(owner.email, 1, 10).get("items");
+    assertEquals(1, ((Map<?, ?>) rows.get(0)).get("used"));
+    assertEquals(
+      1,
+      jdbc.queryForObject(
+        "SELECT COUNT(*) FROM quota_ledger WHERE task_id=?",
+        Integer.class,
+        indexed
+      )
+    );
   }
 
   @Test
@@ -601,7 +705,7 @@ class RagIntegrationTest {
       "test"
     );
     assertEquals("DOCUMENT_ANALYSIS", repository.find(task.task().id(), false).taskType());
-    assertEquals(3, tasks.quota(owner).used());
+    assertEquals(1, tasks.quota(owner).used());
   }
 
   @Test
@@ -706,7 +810,7 @@ class RagIntegrationTest {
         })
       ).code
     );
-    assertEquals(1, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).used());
   }
 
   @Test
@@ -906,7 +1010,7 @@ class RagIntegrationTest {
   }
 
   @Test
-  void indexRetryUsesNewGenerationAndKeepsOriginalQuotaCharge() {
+  void indexRetryUsesNewGenerationWithoutConsumingDailyQuota() {
     long doc = upload(owner, "PRIVATE", "重试材料");
     String id = rag.index(owner, doc, UUID.randomUUID().toString(), false, "m4-test").task().id();
     Claim first = claim(id);
@@ -966,7 +1070,7 @@ class RagIntegrationTest {
         newGeneration
       )
     );
-    assertEquals(1, tasks.quota(owner).used());
+    assertEquals(0, tasks.quota(owner).used());
   }
 
   @Test

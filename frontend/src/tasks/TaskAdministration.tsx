@@ -254,8 +254,8 @@ export default function TaskAdministration({
           </Form.Item>
         </Form>
         <Text type="secondary">
-          立即应用于今日及后续日期；已用次数不清零。每日次数设为 0
-          可暂停新任务，已有任务继续执行；同时运行仍受全局上限约束。
+          立即应用于今日及后续日期，已用次数保留。每日次数设为 0
+          可暂停计次后台任务，文档索引不限每日次数，所有任务仍受并发上限约束。
         </Text>
       </Modal>
     </section>

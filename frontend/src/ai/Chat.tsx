@@ -282,7 +282,7 @@ export default function Chat() {
     };
     Modal.confirm({
       title: "建立文档索引？",
-      content: `${settings?.embeddingExternal ? "该文档文本将发送到当前 Embedding 厂商。" : "文档将在本机解析与向量化。"}本次受理计入 1 次后台任务额度。`,
+      content: `${settings?.embeddingExternal ? "该文档文本将发送到当前 Embedding 厂商。" : "文档将在本机解析与向量化。"}文档索引不限每日次数，提交后在后台按资源情况排队。`,
       okText: "建立索引",
       cancelText: "取消",
       onOk: run,
@@ -572,7 +572,7 @@ export default function Chat() {
             )}
             <Text className="chatLimit" type="secondary">
               问答每日 {settings?.dailyChatLimit ?? 100} 轮，已用 {settings?.chatUsed ?? 0}{" "}
-              轮；文档索引、多文档分析计入后台任务额度。
+              轮。文档索引不限次数，多文档分析计入后台任务额度。
             </Text>
           </div>
         </Card>

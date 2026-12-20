@@ -122,8 +122,9 @@ public class TaskDiagnostics {
       filter,
       filter
     );
+    // 管理视图与本人额度使用同一口径，旧版索引流水仍保留但不占用当前每日次数。
     var rows = jdbc.query(
-      "SELECT u.id,u.email,u.nickname,u.status,COALESCE(d.daily_limit,q.daily_limit,?) daily_limit,COALESCE(q.concurrency_limit,?) concurrency_limit,(SELECT COALESCE(SUM(l.amount),0) FROM quota_ledger l WHERE l.user_id=u.id AND l.day=? AND l.quota_type='DAILY_TASK' AND l.operation='DEBIT') used FROM app_user u LEFT JOIN ai_user_quota q ON q.user_id=u.id LEFT JOIN ai_quota_day d ON d.user_id=u.id AND d.quota_day=? WHERE u.email LIKE ? OR u.nickname LIKE ? ORDER BY u.id LIMIT ? OFFSET ?",
+      "SELECT u.id,u.email,u.nickname,u.status,COALESCE(d.daily_limit,q.daily_limit,?) daily_limit,COALESCE(q.concurrency_limit,?) concurrency_limit,(SELECT COALESCE(SUM(l.amount),0) FROM quota_ledger l JOIN ai_task t ON t.id=l.task_id WHERE l.user_id=u.id AND l.day=? AND l.quota_type='DAILY_TASK' AND l.operation='DEBIT' AND t.task_type<>'INDEX_DOCUMENT') used FROM app_user u LEFT JOIN ai_user_quota q ON q.user_id=u.id LEFT JOIN ai_quota_day d ON d.user_id=u.id AND d.quota_day=? WHERE u.email LIKE ? OR u.nickname LIKE ? ORDER BY u.id LIMIT ? OFFSET ?",
       (r, n) ->
         Map.<String, Object>of(
           "userId",

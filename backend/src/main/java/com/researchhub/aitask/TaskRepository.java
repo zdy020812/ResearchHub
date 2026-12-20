@@ -238,8 +238,9 @@ public class TaskRepository {
    * 从扣减流水汇总已使用次数，按用户、日期和额度类型区分。
    */
   public int used(long user, LocalDate day, String type) {
+    // 保留旧版索引扣减流水供历史追踪，但按当前计次规则汇总时排除这些索引记录。
     return jdbc.queryForObject(
-      "SELECT COALESCE(SUM(amount),0) FROM quota_ledger WHERE user_id=? AND day=? AND quota_type=? AND operation='DEBIT'",
+      "SELECT COALESCE(SUM(l.amount),0) FROM quota_ledger l JOIN ai_task t ON t.id=l.task_id WHERE l.user_id=? AND l.day=? AND l.quota_type=? AND l.operation='DEBIT' AND t.task_type<>'INDEX_DOCUMENT'",
       Integer.class,
       user,
       day,

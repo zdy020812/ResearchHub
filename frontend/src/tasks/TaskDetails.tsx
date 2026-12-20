@@ -313,15 +313,19 @@ export default function TaskDetails({
                 showIcon
                 message="任务已取消"
                 description={
-                  task!.admitted
-                    ? "已停止后续执行，本次受理仍计入当日次数。"
-                    : "提交已取消，尚未受理，不计入当日次数。"
+                  task!.taskType === "INDEX_DOCUMENT"
+                    ? "已停止后续索引执行，索引任务不限每日次数。"
+                    : task!.admitted
+                      ? "已停止后续执行，本次受理仍计入当日次数。"
+                      : "提交已取消，尚未受理，不计入当日次数。"
                 }
               />
             ) : (
               <Text type="secondary">
                 {task!.status === "CREATED"
-                  ? "正在确认额度与受理结果，确认后才会执行。"
+                  ? task!.taskType === "INDEX_DOCUMENT"
+                    ? "正在确认索引任务受理结果，确认后进入排队。"
+                    : "正在确认额度与受理结果，确认后才会执行。"
                   : "任务会在后台继续，已保存的进度和结果可刷新恢复。"}
               </Text>
             )}

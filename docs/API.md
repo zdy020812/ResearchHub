@@ -109,7 +109,7 @@ provider：`QQ / NETEASE_163 / NETEASE_126 / NETEASE_YEAH / CUSTOM`。预设使�
 | POST | `/api/admin/models/{id}/test` | ADMIN；只测试厂商模型目录，不生成回答 |
 | GET | `/api/ai/settings` | 当前公开模型名称/模式、Embedding 名称、问答日次数，无 API Key |
 | GET | `/api/ai/documents?scope=private|public` | 当前允许的资料和实时索引状态，最多 200 条 |
-| POST | `/api/documents/{id}/index` | 本人或公共管理员；Idempotency-Key，`{externalConsent}`，202 / 重送 200 |
+| POST | `/api/documents/{id}/index` | 本人或公共管理员；Idempotency-Key，`{externalConsent}`，202 / 重送 200，索引不限每日次数 |
 | POST | `/api/ai/analyze` | 本人；问题 + 1–10 个文档 ID + externalConsent/mock；重型任务 |
 | GET / POST | `/api/chat/conversations` | 本人会话列表 / 新建 |
 | GET / DELETE | `/api/chat/conversations/{id}` | 本人历史 / 取消未完成任务并软删除 |
@@ -124,7 +124,7 @@ Task 类型增加 INDEX_DOCUMENT / RAG_ANSWER / DOCUMENT_ANALYSIS，原 MOCK 仍
 
 **内部 Worker 协议现为 4**：`/start` 必须携带 X-Worker-Protocol: 4。旧 M3b/M4 Worker 必须升级并重启。finish 增 data（索引 sections/chunks、Markdown 解析版本或厂商 usage / 有限失败代码）；input/work 只在内部租约领取返回，包含短期执行所需服务配置，普通任务详情/管理员列表不暴露。
 
-SSE 路径和游标沿用 M3b，真实 delta 在输出后持久化；重连不重发模型请求。新尝试重新生成时 reset 清除旧草稿。普通问答计 CHAT_TURN 流水，不使用 DAILY_TASK；索引/多文档分析仍使用后者。模型调用的频率/Token 预算独立保护。
+SSE 路径和游标沿用 M3b，真实 delta 在输出后持久化；重连不重发模型请求。新尝试重新生成时 reset 清除旧草稿。普通问答使用 CHAT_TURN，多文档分析、科研报告及模拟任务使用 DAILY_TASK。索引免除每日计次，旧索引流水仍保留并从额度汇总中排除。模型调用的频率/Token 预算独立保护。
 
 
 ## M3b 任务协议（历史基础，M4 覆盖新增项）

@@ -219,28 +219,28 @@ public class TaskService {
       repo.event(id, "status", Map.of());
       return required(id, false);
     }
-    repo.dayLimit(task.userId(), task.quotaDay(), settings.dailyLimit, true);
-    String result = runtime.reserve(task);
-    if (result.equals("LIMIT")) {
-      jdbc.update(
-        "UPDATE ai_task SET status='FAILED',step='REJECTED',error_code='DAILY_QUOTA_EXHAUSTED',finished_at=?,updated_at=? WHERE id=?",
-        repo.ts(repo.now()),
-        repo.ts(repo.now()),
-        id
-      );
-      work.terminal(task, "FAILED", "DAILY_QUOTA_EXHAUSTED");
-      repo.audit(task.userId(), "AI_TASK_REJECTED", id, requestId);
-      return required(id, false);
+    // 只有计次任务需要 Redis 预扣与 SQL 流水。索引直接进入下方共同的受理事务，
+    // 继续保留文档权限、幂等意图、Outbox、执行租约与并发检查。
+    var quota = runtime.quotaType(task);
+    if (quota.isPresent()) {
+      String type = quota.get();
+      repo.dayLimit(task.userId(), task.quotaDay(), settings.dailyLimit, true);
+      String result = runtime.reserve(task, type);
+      if (result.equals("LIMIT")) {
+        jdbc.update(
+          "UPDATE ai_task SET status='FAILED',step='REJECTED',error_code='DAILY_QUOTA_EXHAUSTED',finished_at=?,updated_at=? WHERE id=?",
+          repo.ts(repo.now()),
+          repo.ts(repo.now()),
+          id
+        );
+        work.terminal(task, "FAILED", "DAILY_QUOTA_EXHAUSTED");
+        repo.audit(task.userId(), "AI_TASK_REJECTED", id, requestId);
+        return required(id, false);
+      }
+      if (!result.equals("RESERVED")) throw runtime.unavailable();
+      // 预扣后崩溃仍保留 CREATED，由补偿扫描幂等确认，不在这里临时退款。
+      repo.debit(id, task.userId(), task.quotaDay(), type);
     }
-    if (!result.equals("RESERVED")) throw runtime.unavailable();
-    // 不做临时回滚退款：预扣后崩溃仍保留 CREATED，由补偿扫描幂等确认。
-    if (task.taskType().equals("RAG_ANSWER")) repo.debit(
-      id,
-      task.userId(),
-      task.quotaDay(),
-      "CHAT_TURN"
-    );
-    else repo.debit(id, task.userId(), task.quotaDay());
     jdbc.update(
       "UPDATE ai_task SET admitted=TRUE,status='QUEUED',step='QUEUED',updated_at=? WHERE id=?",
       repo.ts(repo.now()),
@@ -361,7 +361,7 @@ public class TaskService {
         remaining,
         day.plusDays(1).atStartOfDay(settings.zone).toInstant().toString(),
         true,
-        "受理即计次，失败或取消不退还；同一任务的重试不重复计次",
+        "文档索引不限每日次数。计次后台任务受理即计次，失败或取消不退还，同一任务重试不重复计次",
         runtime.reserved(owner.id, day),
         repo.concurrency(owner.id, settings.userConcurrency)
       );
@@ -449,11 +449,12 @@ public class TaskService {
     repo.event(task.id(), "status", Map.of());
     repo.audit(actor, "AI_TASK_CANCEL", task.id(), requestId);
     if (!running) work.terminal(task, status, null);
-    if (!task.admitted()) runtime.syncQuota(
-      task.userId(),
-      task.quotaDay(),
-      runtime.quotaType(task)
-    );
+    if (!task.admitted()) {
+      // 仅计次任务的未完成受理可能占用预扣额度，取消索引无需同步日配额。
+      runtime
+        .quotaType(task)
+        .ifPresent(type -> runtime.syncQuota(task.userId(), task.quotaDay(), type));
+    }
   }
 
   /**

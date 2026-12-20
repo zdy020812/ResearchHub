@@ -313,7 +313,7 @@ class TaskIntegrationTest {
     doThrow(new DataIntegrityViolationException("injected after Redis debit"))
       .doCallRealMethod()
       .when(repository)
-      .debit(anyString(), anyLong(), any());
+      .debit(anyString(), anyLong(), any(), eq("DAILY_TASK"));
     assertEquals(
       503,
       assertThrows(ApiException.class, () -> submit(owner, "cross-store-failure")).status
@@ -351,7 +351,7 @@ class TaskIntegrationTest {
     doThrow(new DataIntegrityViolationException("injected"))
       .doCallRealMethod()
       .when(repository)
-      .debit(anyString(), anyLong(), any());
+      .debit(anyString(), anyLong(), any(), eq("DAILY_TASK"));
     assertThrows(ApiException.class, () -> submit(owner, "cancel-before-confirm"));
     Task pending = repository.intent(owner.id, "cancel-before-confirm");
     tasks.cancel(owner, pending.id(), "test");

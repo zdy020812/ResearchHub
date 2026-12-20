@@ -105,10 +105,15 @@ public class TaskRuntime {
   }
 
   /**
-   * 把任务类型映射到问答轮次或后台任务额度口径。
+   * 文档索引免除每日次数额度；问答与其他后台任务分别使用现有的计次规则。
+   * 空值由 Optional 明确表示，索引仍通过同一任务队列及执行租约管理。
    */
-  public String quotaType(Task task) {
-    return task.taskType().equals("RAG_ANSWER") ? "CHAT_TURN" : "DAILY_TASK";
+  public Optional<String> quotaType(Task task) {
+    return switch (task.taskType()) {
+      case "INDEX_DOCUMENT" -> Optional.empty();
+      case "RAG_ANSWER" -> Optional.of("CHAT_TURN");
+      default -> Optional.of("DAILY_TASK");
+    };
   }
 
   /**
@@ -220,8 +225,9 @@ public class TaskRuntime {
    * 统计当前仍被预留的额度。
    */
   public int reserved(long user, LocalDate day, String type) {
+    // 升级前可能存在未确认的索引预扣标记。将索引排除在统计之外，旧标记自然过期即可。
     var ids = jdbc.query(
-      "SELECT id FROM ai_task WHERE queue_namespace=? AND user_id=? AND quota_day=? AND status='CREATED' AND (task_type='RAG_ANSWER')=?",
+      "SELECT id FROM ai_task WHERE queue_namespace=? AND user_id=? AND quota_day=? AND status='CREATED' AND task_type<>'INDEX_DOCUMENT' AND (task_type='RAG_ANSWER')=?",
       (r, n) -> r.getString(1),
       prefix,
       user,
@@ -264,12 +270,12 @@ public class TaskRuntime {
   /**
    * 原子预留任务执行所需资源，结果由后续状态确认处理。
    */
-  public String reserve(Task task) {
-    syncQuota(task.userId(), task.quotaDay(), quotaType(task));
+  public String reserve(Task task, String type) {
+    syncQuota(task.userId(), task.quotaDay(), type);
     List<?> result = redis.execute(
       reserve,
       List.of(
-        quotaKey(task.userId(), task.quotaDay(), quotaType(task)),
+        quotaKey(task.userId(), task.quotaDay(), type),
         reservation(task.id()),
         idemKey(task.userId(), task.idempotencyKey())
       ),
