@@ -42,6 +42,7 @@ import { api, type User } from "../api";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import CommunityImageEditor from "./CommunityImageEditor";
 import MarkdownContent from "./MarkdownContent";
+import CommunityPostPreview from "./CommunityPostPreview";
 import { AttendanceMiniCard } from "../attendance/Attendance";
 import { beijing, type Comment, type Member, type Post, type PostPage } from "./types";
 const { Title, Text, Paragraph } = Typography;
@@ -648,13 +649,7 @@ export default function Community({ user }: { user: User }) {
                       ))}
                     </Space>
                   </div>
-                  <p className="communityExcerpt">
-                    {p.excerpt
-                      .replace(/!\[[^\]]*\]\([^)]*\)/g, "[图片]")
-                      .replace(/[#*`>]/g, "")
-                      .replace(/\s+/g, " ")
-                      .trim()}
-                  </p>
+                  <CommunityPostPreview post={p} onOpen={() => openPost(p.id)} />
                   <div className="communityPostBottom">
                     {p.visibility === "PUBLIC" && !p.hidden ? (
                       controls(p)

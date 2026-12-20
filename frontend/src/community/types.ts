@@ -15,7 +15,12 @@ export type Post = {
   id: number;
   title: string;
   body?: string;
+  /** 服务端从完整 Markdown 提取的列表信息，图片地址仍由原接口按当前权限读取。 */
   excerpt: string;
+  previewImages: { src: string; alt: string }[];
+  previewImageCount: number;
+  hasCode: boolean;
+  hasTable: boolean;
   tags: string[];
   visibility: "PRIVATE" | "PUBLIC";
   hidden: boolean;

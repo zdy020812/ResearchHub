@@ -481,7 +481,13 @@ public class CommunityService {
     result.put("publishedAt", instant(p.get("published_at")));
     result.put("updatedAt", instant(p.get("updated_at")));
     String text = p.get("body").toString();
-    result.put("excerpt", text.substring(0, Math.min(240, text.length())));
+    // 摘要从完整正文提取，先剥离 Markdown 结构，再限制文本长度；保留少量受控图片地址。
+    var preview = CommunityPostPreview.from(text);
+    result.put("excerpt", preview.excerpt());
+    result.put("previewImages", preview.images());
+    result.put("previewImageCount", preview.imageCount());
+    result.put("hasCode", preview.hasCode());
+    result.put("hasTable", preview.hasTable());
     if (body) result.put("body", text);
     var counts = db.queryForMap(
       "SELECT (SELECT COUNT(*) FROM community_reaction r JOIN app_user u ON u.id=r.user_id AND u.status=1 WHERE r.namespace=? AND r.post_id=? AND r.kind='LIKE') AS likes,(SELECT COUNT(*) FROM community_reaction r JOIN app_user u ON u.id=r.user_id AND u.status=1 WHERE r.namespace=? AND r.post_id=? AND r.kind='FAVORITE') AS favorites,(SELECT COUNT(*) FROM community_comment c JOIN app_user u ON u.id=c.author_id AND u.status=1 WHERE c.namespace=? AND c.post_id=? AND c.deleted=FALSE) AS comments",
