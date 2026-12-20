@@ -105,6 +105,65 @@ def execute_work(worker,task_id,claim,message_id,claim_started):
             if work['type']=='INDEX_DOCUMENT':
                 data=service_call(worker,'/index',{'taskId':task_id,'runVersion':claim['runVersion'],'leaseToken':claim['leaseToken'],'document':work['document'],'embedding':work['embedding']},timeout=600)
                 check();result.update(status='SUCCEEDED',result=f"# 索引已完成\n\n已解析并索引 {len(data['chunks'])} 个文档片段。\n\n可在 AI 问答中选择该文档。",data=data);return
+            # 报告的来源由 Java 在受理时冻结。Worker 仅检索所选文档，
+            # 使用服务端已经计算的实验差异和 GPU 窗口，不执行模型生成的命令。
+            if work["type"] == "RESEARCH_REPORT":
+                from report_work import report_question, template_report
+
+                report_input = report_question(work)
+                evidence, coverage = [], []
+                if work["documents"]:
+                    response = service_call(
+                        worker,
+                        "/retrieve",
+                        {
+                            "question": work["question"],
+                            "documents": work["documents"],
+                            "embedding": work["embedding"],
+                            "analysis": True,
+                            "history": [],
+                        },
+                    )
+                    check()
+                    evidence = worker.post(
+                        task_id,
+                        "evidence",
+                        {
+                            "runVersion": claim["runVersion"],
+                            "leaseToken": claim["leaseToken"],
+                            "chunks": [candidate["id"] for candidate in response["candidates"]],
+                        },
+                    )
+                    evidence, coverage = pack_evidence(
+                        report_input, evidence, [], response.get("coverage", [])
+                    )
+                if work["mode"] == "TEMPLATE":
+                    # 本地模板使用原始事实，不调用聊天模型、也不占用聊天 Token 额度。
+                    text, usage = template_report(work, evidence), {}
+                    for offset in range(0, len(text), 600):
+                        emit(text[offset:offset + 600])
+                else:
+                    # 外部模型调用前仍由 Java 校验来源及模型额度；停止信号贯穿 SSE。
+                    check()
+                    worker.post(
+                        task_id,
+                        "model-call",
+                        {"runVersion": claim["runVersion"], "leaseToken": claim["leaseToken"]},
+                    )
+                    text, usage = generate(
+                        work["chat"], report_input, evidence, [], emit, stop, coverage
+                    )
+                check()
+                if not text.strip():
+                    raise AiError("MODEL_UPSTREAM_FAILED", "生成器未返回报告正文")
+                if len(text) > 200_000:
+                    raise AiError("OUTPUT_LIMIT", "报告正文超过编辑容量，请缩小来源或生成范围")
+                result.update(
+                    status="SUCCEEDED",
+                    result=text,
+                    data={"usage": usage, "providedCodes": [c["code"] for c in evidence]},
+                )
+                return
             utility=utility_reply(work['question'],work['documents'])
             if utility is not None:
                 for start in range(0,len(utility),600):emit(utility[start:start+600])

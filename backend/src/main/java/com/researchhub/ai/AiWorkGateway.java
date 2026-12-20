@@ -92,6 +92,16 @@ public class AiWorkGateway {
    */
   public void intent(Task task) {
     var w = work(task);
+    if (task.taskType().equals("RESEARCH_REPORT")) {
+      jdbc.update(
+        "INSERT INTO research_report(task_id,namespace,owner_id,title,kind) VALUES(?,?,?,?,?)",
+        task.id(),
+        prefix,
+        task.userId(),
+        w.get("reportTitle"),
+        w.get("reportKind")
+      );
+    }
     if (task.taskType().equals("INDEX_DOCUMENT")) {
       var doc = map(w.get("document"));
       long id = number(doc.get("id"));
@@ -168,6 +178,20 @@ public class AiWorkGateway {
   public boolean canRead(Task task) {
     // 历史回答与执行回调同样校验实时权限/版本，文档撤回后不能从旧任务绕过访问控制。
     if (task.taskType().equals("MOCK")) return true;
+    // 实验修订为不可变快照，允许历史版本；删除实验后报告及旧任务必须同时失去读取能力。
+    if (task.taskType().equals("RESEARCH_REPORT")) {
+      for (var experiment : maps(work(task).get("experimentSources"))) {
+        if (
+          jdbc.queryForObject(
+            "SELECT COUNT(*) FROM research_experiment WHERE namespace=? AND owner_id=? AND id=? AND deleted=FALSE",
+            Integer.class,
+            prefix,
+            task.userId(),
+            experiment.get("id")
+          ) != 1
+        ) return false;
+      }
+    }
     if (
       task.taskType().equals("RAG_ANSWER") &&
       jdbc.queryForObject(
@@ -610,7 +634,9 @@ public class AiWorkGateway {
       Set<String> used = new HashSet<>();
       while (matcher.find()) {
         String code = matcher.group(1);
-        boolean valid = codes.contains(code);
+        boolean valid =
+          codes.contains(code) &&
+          (!task.taskType().equals("RESEARCH_REPORT") || provided.contains(code));
         if (valid) used.add(code);
         matcher.appendReplacement(
           cleaned,
@@ -618,8 +644,9 @@ public class AiWorkGateway {
         );
       }
       matcher.appendTail(cleaned);
-      if (!codes.isEmpty() && used.isEmpty()) result =
-        "模型未返回可验证的资料引用，当前回答不予展示。请更具体地提问，或重试。";
+      if (
+        !(task.taskType().equals("RESEARCH_REPORT") ? provided : codes).isEmpty() && used.isEmpty()
+      ) result = "模型未返回可验证的资料引用，当前回答不予展示。请更具体地提问，或重试。";
       else result = cleaned.toString();
       // 只保留实际引用；不存在的页码/文档 ID 不由模型自行创建。
       for (String code : codes)
@@ -646,6 +673,27 @@ public class AiWorkGateway {
           );
         }
       }
+    }
+    if (task.taskType().equals("RESEARCH_REPORT")) {
+      // 报告正文与任务成功状态在同一数据库事务落地，迟到回调已由 TaskService 拒绝。
+      int count = maps(work(task).get("experimentSources")).size();
+      Matcher references = Pattern.compile("\\[(E[0-9]+)\\]").matcher(result);
+      StringBuffer cleaned = new StringBuffer();
+      while (references.find()) {
+        boolean valid = false;
+        for (int i = 1; i <= count; i++) if (references.group(1).equals("E" + i)) valid = true;
+        references.appendReplacement(
+          cleaned,
+          valid ? Matcher.quoteReplacement(references.group()) : "[无效实验引用已移除]"
+        );
+      }
+      references.appendTail(cleaned);
+      result = cleaned.toString();
+      jdbc.update(
+        "UPDATE research_report SET body=?,reviewed=FALSE,updated_at=UTC_TIMESTAMP(6) WHERE task_id=?",
+        result,
+        task.id()
+      );
     }
     if (!task.taskType().equals("INDEX_DOCUMENT")) jdbc.update(
       "UPDATE ai_task SET output=? WHERE id=?",
@@ -701,6 +749,13 @@ public class AiWorkGateway {
         .encode(history(task))
         .getBytes(java.nio.charset.StandardCharsets.UTF_8)
         .length;
+      input = Math.min(contextBytes, bytes);
+    }
+    // 报告还会发送实验与对比工具的数据，预算按实际快照的字节数预留。
+    if (task.taskType().equals("RESEARCH_REPORT")) {
+      // 工具快照和证据按实际 JSON 字节数估算；系统提示与消息结构沿用下方 8192 的预留。
+      long bytes = tasks.encode(w).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+      bytes += tasks.encode(bound).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
       input = Math.min(contextBytes, bytes);
     }
     long reserve = input + 8192L + number(map(w.get("chat")).get("maxTokens"));

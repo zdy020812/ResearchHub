@@ -206,7 +206,7 @@ public class RagService {
   /**
    * 在提交问答/分析前校验问题、所选文档、索引与外部发送授权。
    */
-  private Map<String, Object> prepare(
+  public Map<String, Object> prepare(
     User user,
     String question,
     List<Long> ids,
@@ -278,7 +278,7 @@ public class RagService {
     var w = new LinkedHashMap<String, Object>();
     w.put("question", question.trim());
     w.put("documents", selected);
-    w.put("embedding", embedding);
+    if (embedding != null) w.put("embedding", embedding);
     w.put("mode", chat == null ? "MOCK" : "REAL");
     if (chat != null) w.put("chat", chat);
     w.put(

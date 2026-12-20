@@ -33,6 +33,7 @@ import {
 } from "antd";
 import {
   BookOutlined,
+  GlobalOutlined,
   EditOutlined,
   DashboardOutlined,
   LogoutOutlined,
@@ -51,6 +52,8 @@ import Login from "./auth/Login";
 import UserAvatar from "./profile/UserAvatar";
 import AvatarEditor from "./profile/AvatarEditor";
 const Library = lazy(() => import("./library/Library"));
+const ResearchCenter = lazy(() => import("./research/ResearchCenter"));
+const Websites = lazy(() => import("./websites/Websites"));
 const TaskCenter = lazy(() => import("./tasks/TaskCenter"));
 const Chat = lazy(() => import("./ai/Chat"));
 const SystemSettings = lazy(() => import("./settings/SystemSettings"));
@@ -147,9 +150,19 @@ function App() {
                       label: <Link to="/library">资料库</Link>,
                     },
                     {
+                      key: "/websites",
+                      icon: <GlobalOutlined />,
+                      label: <Link to="/websites">网页收藏</Link>,
+                    },
+                    {
                       key: "/chat",
                       icon: <MessageOutlined />,
                       label: <Link to="/chat">AI 科研问答</Link>,
+                    },
+                    {
+                      key: "/research",
+                      icon: <ExperimentOutlined />,
+                      label: <Link to="/research">实验与报告</Link>,
                     },
                     {
                       key: "/resources",
@@ -247,9 +260,11 @@ function App() {
                   <Link to="/dashboard">工作台</Link>
                   <Link to="/profile">个人信息</Link>
                   <Link to="/library">资料库</Link>
+                  <Link to="/websites">网页收藏</Link>
                   <Link to="/tasks">任务中心</Link>
                   <Link to="/chat">AI 问答</Link>
                   <Link to="/resources">算力中心</Link>
+                  <Link to="/research">实验与报告</Link>
                   <Link to="/community">经验社区</Link>
                   <Link to="/attendance">我的打卡</Link>
                   {user.role === "ADMIN" && (
@@ -263,9 +278,21 @@ function App() {
                     </>
                   )}
                 </nav>
-                <Content className="content">
+                <Content
+                  className={
+                    location.pathname === "/websites" ? "content websiteContent" : "content"
+                  }
+                >
                   <Routes>
                     <Route path="dashboard" element={<Dashboard user={user} />} />
+                    <Route
+                      path="research"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <ResearchCenter />
+                        </Suspense>
+                      }
+                    />
                     <Route
                       path="profile"
                       element={
@@ -408,6 +435,14 @@ function App() {
                       }
                     />
                     <Route
+                      path="websites"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <Websites />
+                        </Suspense>
+                      }
+                    />
+                    <Route
                       path="admin/library"
                       element={
                         user.role === "ADMIN" ? (
@@ -491,6 +526,14 @@ function Dashboard({ user }: { user: User }) {
           <Title level={4}>资料库</Title>
           <Paragraph type="secondary">上传 PDF / Markdown，整理标签、收藏与研究笔记。</Paragraph>
           <Link to="/library">打开资料库 →</Link>
+        </Card>
+        <Card>
+          <div className="featureIcon">
+            <GlobalOutlined />
+          </div>
+          <Title level={4}>网页收藏</Title>
+          <Paragraph type="secondary">保存常用学习和科研网址，在标签页之间快速切换浏览。</Paragraph>
+          <Link to="/websites">打开网页收藏 →</Link>
         </Card>
         <Card>
           <div className="featureIcon">

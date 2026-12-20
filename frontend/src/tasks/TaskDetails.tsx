@@ -202,13 +202,20 @@ export default function TaskDetails({
             <Tag color={detail.mock ? "gold" : "blue"}>
               {task?.taskType === "INDEX_DOCUMENT"
                 ? "文档索引"
-                : detail.modelInfo?.mode === "SYSTEM"
-                  ? "资料范围提示"
-                  : detail.mock
-                    ? "模拟执行"
-                    : detail.modelInfo?.model || "AI 分析"}
+                : detail.modelInfo?.mode === "TEMPLATE"
+                  ? "本地模板报告"
+                  : detail.modelInfo?.mode === "SYSTEM"
+                    ? "资料范围提示"
+                    : detail.mock
+                      ? "模拟执行"
+                      : detail.modelInfo?.model || "AI 分析"}
             </Tag>
             <Tag color={colors[task!.status]}>{taskLabel(task!)}</Tag>
+            {task?.taskType === "RESEARCH_REPORT" && task.status === "SUCCEEDED" && (
+              <Button type="link" href={`/research?report=${encodeURIComponent(task.id)}`}>
+                查看科研报告
+              </Button>
+            )}
             <Tag>
               第 {task!.attempt} / {task!.maxAttempts} 次尝试
             </Tag>

@@ -232,3 +232,10 @@ M2 标签选项：`GET /api/documents/tags?scope=private/public` 和 `GET /api/a
 M4 结构化 RAG v2：Worker 的索引 finish 数据同时包含 `sections` 和带 `parentId` 的 `chunks`；旧协议不能领取工作。`evidence` 最多接受 64 个候选 ID，去重后最多 48 个父级证据，返回完整页/章节正文与父级页码。任务详情 `modelInfo.retrieval` 返回 `providedDocuments / selectedDocuments / providedSections / providedCharacters / systemReply`，表示实际提供给生成器的覆盖，最终 `citations` 仅保留回答中实际使用且通过权限校验的引用。`mode=SYSTEM` 为仅根据当前已选元数据生成的资料范围提示，不调用外部模型。
 
 Markdown 解析版本 3：索引完成回调需携带 `markdownVersion=3`，`sourceComplete/sourceCharacters/sourceSections` 保存原文完整性校验信息；文档清单的 `indexInfo` 返回相应诊断。任务详情的 `modelInfo.retrieval` 新增 `totalSections/complete`，表示实际发送至生成器的上下文覆盖；Markdown 引用仍定位命中的子节锚点，而正文证据为所属上下文。
+
+
+## M7 实验与科研报告
+
+实验接口 `/api/experiments` 支持完整实验新建、JSON 校验、当前及历史版本、更新、指标追加预览和确认、按基线顺序比较与删除。创建通过 Idempotency-Key 防重复，修改通过 revision 检测冲突。
+
+报告接口 `/api/reports` 提供后台生成、状态和来源详情、Markdown 编辑、本人确认及下载。工作类型为 `RESEARCH_REPORT`，复用既有任务池与权限；模式 TEMPLATE 表示本地模板，REAL 表示经授权调用当前真实模型。来源失效返回 410，跨用户访问返回 404。详见 [M7 接口](M7.md)。

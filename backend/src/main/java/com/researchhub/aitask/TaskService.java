@@ -112,7 +112,13 @@ public class TaskService {
   ) {
     workers.configured();
     if (
-      !Set.of("MOCK", "INDEX_DOCUMENT", "RAG_ANSWER", "DOCUMENT_ANALYSIS").contains(type)
+      !Set.of(
+        "MOCK",
+        "INDEX_DOCUMENT",
+        "RAG_ANSWER",
+        "DOCUMENT_ANALYSIS",
+        "RESEARCH_REPORT"
+      ).contains(type)
     ) throw new IllegalArgumentException("Invalid task type");
     if (key == null || !key.matches("[A-Za-z0-9_-]{8,80}")) throw new ApiException(
       400,

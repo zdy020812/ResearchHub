@@ -104,6 +104,14 @@ RAG从 `RagController → RagService → AiWorkGateway` 串到任务中心。Jav
 
 GPU从 `GpuController → GpuResources / GpuBookings / GpuTelemetry` 阅读。登记、连续预约和观测是三类操作。预约按完整区间提交，底层半小时粒度用于冲突计算；遥测表示当前观测，不直接承诺未来可用，也不负责结束实验室里的实际进程。
 
+### 第六步：实验与报告（M7）
+
+从 [ExperimentController](../backend/src/main/java/com/researchhub/research/ExperimentController.java) 进入 [ExperimentService](../backend/src/main/java/com/researchhub/research/ExperimentService.java)，重点看 `create`、`write`、`append`、`compareSnapshots`。主表维护最新修订号，历史表保存完整 JSON。理解事务中的行锁、客户端修订号和幂等键分别处理哪些并发问题。
+
+再读 [ReportService](../backend/src/main/java/com/researchhub/research/ReportService.java) 的 `generate`，沿着 `TaskService.submitWork` 跟踪到任务意图、Worker 和 `AiWorkGateway.finish`。实验快照及证据权限由 Java 负责，Python 负责整理与生成。本人确认将当前正文版本与可导出状态关联。
+
+完整使用方法、接口和阅读顺序见 [M7](M7.md)。
+
 ## 4. 前端如何配合后端
 
 - `props`：父组件传入的数据和回调，例如已认证用户、要打开的资料ID。

@@ -1,0 +1,19 @@
+{
+  "phase": "M7",
+  "date": "2026-12-20T06:46:47.954022+00:00",
+  "externalModelCalls": 0,
+  "results": {
+    "experimentRevisionImportComparisonPrivacy": true,
+    "templateReportDocumentEvidenceGpuReviewExport": true,
+    "browser": {
+      "createExperiment": true,
+      "chart": true,
+      "baseline": true,
+      "reportReview": true,
+      "markdownDownload": true
+    },
+    "documentRevisionRevokesReport": true,
+    "weeklyWithoutDocuments": true,
+    "deletedSourceRevokesReport": true
+  }
+}
