@@ -7,18 +7,27 @@ import {
   TeamOutlined,
   MinusOutlined,
   UserAddOutlined,
+  VideoCameraOutlined,
+  VideoCameraAddOutlined,
+  DesktopOutlined,
 } from "@ant-design/icons";
 import { api } from "../api";
-import { IM_CHANGED, imChanged, type Member } from "./types";
+import { IM_CHANGED, imChanged, type CallMode, type Member } from "./types";
 import CallWindow from "./CallWindow";
 import GroupCallPicker from "./GroupCallPicker";
+import CallMediaStage, {
+  type MediaParticipant,
+  type VideoKind,
+  type VideoStreams,
+} from "./CallMediaStage";
 
 const { Title, Text } = Typography;
-type Participant = Member & { clientId: string };
+type Participant = MediaParticipant;
 type Call = {
   id: number;
   conversationId: number;
   group: boolean;
+  mode: CallMode;
   name: string;
   avatar: string | null;
   initiator: Member;
@@ -53,7 +62,7 @@ type VoiceContextValue = {
   calls: Call[];
   currentId?: number;
   busy: boolean;
-  start: (conversationId: number, memberIds?: number[]) => void;
+  start: (conversationId: number, memberIds?: number[], mode?: CallMode) => void;
   show: () => void;
 };
 const VoiceContext = createContext<VoiceContextValue>({
@@ -117,8 +126,8 @@ function AudioStream({ remote }: { remote: RemoteAudio }) {
 }
 
 /**
- * 在登录后的应用布局中持有麦克风、PeerConnection 和来电窗口，页面导航不会中断通话。
- * 每个群成员之间形成一条 WebRTC 音频连接；所有信令仍走鉴权的消息服务。
+ * 在登录后的应用布局中持有麦克风、摄像头、共享屏幕、PeerConnection 和来电窗口，页面导航不会中断通话。
+ * 每个群成员之间形成一条 WebRTC 音视频连接；所有信令仍走鉴权的消息服务。
  */
 export function VoiceCallProvider({ userId, children }: { userId: number; children: ReactNode }) {
   const device = useRef(crypto.randomUUID());
@@ -132,6 +141,13 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
   const [now, setNow] = useState(Date.now());
   const [peerStates, setPeerStates] = useState<Record<string, RTCPeerConnectionState>>({});
   const [remoteAudio, setRemoteAudio] = useState<Record<string, RemoteAudio>>({});
+  // 视频流和音频流分别持有，停止共享时不会影响麦克风或摄像头。
+  const [localVideo, setLocalVideo] = useState<VideoStreams>({});
+  const [remoteVideo, setRemoteVideo] = useState<Record<string, VideoStreams>>({});
+  const [mediaBusy, setMediaBusy] = useState<VideoKind>();
+  const videos = useRef<VideoStreams>({});
+  const mediaBusyRef = useRef(false);
+  const mediaPublishQueue = useRef(Promise.resolve());
   const current = useRef<number>();
   const media = useRef<MediaStream>();
   const iceServers = useRef<RTCIceServer[]>([]);
@@ -163,7 +179,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
         epoch(call.myRingUntil || call.ringUntil) > now,
     );
 
-  /** 释放本地媒体和远端连接，确保挂断、退出登录及卸载页面都会关闭麦克风。 */
+  /** 释放本地媒体和远端连接，确保挂断、退出登录及卸载页面都会关闭麦克风、摄像头和共享屏幕。 */
   function clearMedia(updateUi = true) {
     generation.current++;
     current.current = undefined;
@@ -171,6 +187,12 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     peers.current.clear();
     media.current?.getTracks().forEach((track) => track.stop());
     media.current = undefined;
+    Object.values(videos.current).forEach((stream) =>
+      stream?.getTracks().forEach((track) => track.stop()),
+    );
+    videos.current = {};
+    mediaBusyRef.current = false;
+    mediaPublishQueue.current = Promise.resolve();
     muteRef.current = false;
     if (updateUi && alive.current) {
       setCurrentId(undefined);
@@ -180,30 +202,42 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
       setInviteBusy(false);
       setPeerStates({});
       setRemoteAudio({});
+      setLocalVideo({});
+      setRemoteVideo({});
+      setMediaBusy(undefined);
     }
   }
 
   /** 浏览器权限申请源于用户主动点击。只有用户实际获得麦克风后才发起来电或接听。 */
-  async function prepare() {
+  async function prepare(wantCamera: boolean) {
     if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
       throw new Error("当前浏览器无法使用麦克风，请通过 HTTPS 或本机 localhost 打开平台");
     }
     try {
       iceServers.current = await api<RTCIceServer[]>("/im/calls/config");
-      media.current = await navigator.mediaDevices.getUserMedia({
+      const captured = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
+        video: wantCamera
+          ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 20, max: 30 } }
+          : false,
       });
       if (!alive.current) {
-        clearMedia(false);
+        captured.getTracks().forEach((track) => track.stop());
         throw new Error("通话页面已关闭");
+      }
+      media.current = new MediaStream(captured.getAudioTracks());
+      if (captured.getVideoTracks().length) {
+        const stream = new MediaStream(captured.getVideoTracks());
+        videos.current = { camera: stream };
+        setLocalVideo(videos.current);
+        watchVideoEnd("camera", stream);
       }
     } catch (e) {
       if (e instanceof DOMException) {
         throw new Error(
           e.name === "NotAllowedError"
-            ? "请允许浏览器使用麦克风后再试"
-            : "无法使用麦克风，请检查设备和权限",
+            ? `请允许浏览器使用${wantCamera ? "麦克风和摄像头" : "麦克风"}后再试`
+            : `无法使用${wantCamera ? "麦克风或摄像头" : "麦克风"}，请检查设备和权限`,
         );
       }
       throw e;
@@ -240,9 +274,33 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     }).then(() => {});
   }
 
+  /**
+   * 由发起 SDP 的一端预留麦克风、摄像头和屏幕三条媒体通道。
+   * 回答端使用 offer 中对应的通道，双方通过固定的媒体顺序区分两路视频。
+   * 后续打开或关闭设备只替换轨道，不需要挂断或重新发起通话。
+   */
+  async function bindLocalTracks(peer: Peer) {
+    const transceivers = peer.pc.getTransceivers();
+    const audio = transceivers.find((slot) => slot.receiver.track.kind === "audio");
+    const video = transceivers.filter((slot) => slot.receiver.track.kind === "video");
+    const slots = [
+      { slot: audio, track: media.current?.getAudioTracks()[0] },
+      { slot: video[0], track: videos.current.camera?.getVideoTracks()[0] },
+      { slot: video[1], track: videos.current.screen?.getVideoTracks()[0] },
+    ];
+    await Promise.all(
+      slots.map(async ({ slot, track }) => {
+        if (!slot) return;
+        slot.direction = "sendrecv";
+        await slot.sender.replaceTrack(track || null);
+      }),
+    );
+  }
+
   function offer(peer: Peer, restart = false) {
     return enqueue(peer, async () => {
       if (peer.pc.signalingState !== "stable") return;
+      await bindLocalTracks(peer);
       const description = await peer.pc.createOffer({ iceRestart: restart });
       await peer.pc.setLocalDescription(description);
       await signal(peer, "OFFER", peer.pc.localDescription);
@@ -254,12 +312,21 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     const pc = new RTCPeerConnection({ iceServers: iceServers.current });
     const peer: Peer = { pc, remote, pending: [], queue: Promise.resolve(), retries: 0 };
     peers.current.set(key, peer);
-    media.current?.getAudioTracks().forEach((track) => pc.addTrack(track, media.current!));
-    const received = new MediaStream();
-    pc.ontrack = ({ track }) => {
-      received.addTrack(track);
-      if (peers.current.get(key) === peer)
-        setRemoteAudio((old) => ({ ...old, [key]: { stream: received, name: remote.name } }));
+    if (userId < remote.id) {
+      pc.addTransceiver("audio", { direction: "sendrecv" });
+      pc.addTransceiver("video", { direction: "sendrecv" }); // 摄像头
+      pc.addTransceiver("video", { direction: "sendrecv" }); // 共享屏幕
+    }
+    pc.ontrack = ({ track, transceiver }) => {
+      if (peers.current.get(key) !== peer) return;
+      const stream = new MediaStream([track]);
+      if (track.kind === "audio") {
+        setRemoteAudio((old) => ({ ...old, [key]: { stream, name: remote.name } }));
+      } else {
+        const slots = pc.getTransceivers().filter((slot) => slot.receiver.track.kind === "video");
+        const kind: VideoKind = slots.indexOf(transceiver) === 1 ? "screen" : "camera";
+        setRemoteVideo((old) => ({ ...old, [key]: { ...old[key], [kind]: stream } }));
+      }
     };
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) void signal(peer, "ICE", candidate.toJSON()).catch(() => {});
@@ -291,6 +358,11 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
           delete next[key];
           return next;
         });
+        setRemoteVideo((old) => {
+          const next = { ...old };
+          delete next[key];
+          return next;
+        });
         setPeerStates((old) => {
           const next = { ...old };
           delete next[key];
@@ -317,6 +389,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
       await peer.pc.setRemoteDescription(payload);
       for (const candidate of peer.pending.splice(0)) await peer.pc.addIceCandidate(candidate);
       if (event.kind === "OFFER") {
+        await bindLocalTracks(peer);
         const answer = await peer.pc.createAnswer();
         await peer.pc.setLocalDescription(answer);
         await signal(peer, "ANSWER", peer.pc.localDescription);
@@ -357,9 +430,18 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
           );
           if (!call) {
             clearMedia();
-            message.info("语音通话已结束");
+            message.info("通话已结束");
           } else {
             reconcile(call);
+            // 状态请求偶尔遇到网络失败时，对照服务端快照补同步当前设备的实际状态。
+            const self = call.participants.find((person) => person.id === userId);
+            if (
+              self &&
+              (self.cameraEnabled !== Boolean(videos.current.camera) ||
+                self.screenSharing !== Boolean(videos.current.screen))
+            ) {
+              void publishMedia(call.id);
+            }
             if (Date.now() - lastHeartbeat.current >= 8000) {
               lastHeartbeat.current = Date.now();
               void api(`/im/calls/${call.id}/heartbeat`, {
@@ -383,7 +465,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
         // 短暂断网时保留媒体；长时间无法与服务端续期则同步释放本地麦克风。
         if (current.current !== undefined && Date.now() - lastSync.current > 30000) {
           clearMedia();
-          message.warning("语音通话连接已超时");
+          message.warning("通话连接已超时");
         }
       } finally {
         inFlight = false;
@@ -435,25 +517,29 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
   }, [device, userId]);
 
   /** 先建立麦克风，再调用发起/接听接口；失败时释放媒体，防止麦克风遗留开启。 */
-  async function connect(path: string, body: object) {
+  async function connect(path: string, body: object, wantCamera = false) {
     if (busyRef.current) return;
     if (current.current !== undefined) {
       setMinimized(false);
-      message.info("您正在进行语音通话");
+      message.info("您正在进行通话");
       return;
     }
     busyRef.current = true;
     setBusy(true);
     generation.current++;
     try {
-      await prepare();
+      await prepare(wantCamera);
       // 每次接听使用新的浏览器连接标识；快速离开再加入时，其他成员也会重建对应 PeerConnection。
       generation.current++;
       device.current = crypto.randomUUID();
       cursor.current = 0;
       const call = await api<Call>(path, {
         method: "POST",
-        body: JSON.stringify({ ...body, clientId: device.current }),
+        body: JSON.stringify({
+          ...body,
+          clientId: device.current,
+          cameraEnabled: Boolean(videos.current.camera),
+        }),
       });
       if (!alive.current) {
         clearMedia(false);
@@ -485,12 +571,17 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     }
   }
 
-  function start(conversationId: number, memberIds?: number[]) {
+  function start(conversationId: number, memberIds?: number[], mode: CallMode = "AUDIO") {
     const existing = calls.find(
       (call) => call.conversationId === conversationId && call.status === "OPEN",
     );
     if (existing) void connect(`/im/calls/${existing.id}/join`, {});
-    else void connect("/im/calls/start", { conversationId, ...(memberIds ? { memberIds } : {}) });
+    else
+      void connect(
+        "/im/calls/start",
+        { conversationId, mode, ...(memberIds ? { memberIds } : {}) },
+        mode === "VIDEO",
+      );
   }
 
   /** 已接听者可在不关闭当前音频流的情况下邀请其他群成员。 */
@@ -540,6 +631,123 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     setMuted(muteRef.current);
   }
 
+  /**
+   * 只同步开关，不上传画面。队列避免屏幕停止事件与手动开关交错时，旧状态覆盖新状态。
+   * 每次同步绑定当前通话和设备，离开后排队请求自动失效。
+   */
+  function publishMedia(id: number) {
+    const version = generation.current;
+    const clientId = device.current;
+    mediaPublishQueue.current = mediaPublishQueue.current
+      .then(async () => {
+        if (current.current !== id || generation.current !== version) return;
+        await api(`/im/calls/${id}/media`, {
+          method: "POST",
+          body: JSON.stringify({
+            clientId,
+            cameraEnabled: Boolean(videos.current.camera),
+            screenSharing: Boolean(videos.current.screen),
+          }),
+        });
+      })
+      .catch(() => {
+        // 同步周期会根据实际轨道状态补发，不影响已建立的媒体连接。
+      });
+    return mediaPublishQueue.current;
+  }
+
+  /** 浏览器停止共享、摄像头断开时主动释放轨道，并通知其余通话成员更新画面。 */
+  function watchVideoEnd(kind: VideoKind, stream: MediaStream) {
+    stream.getVideoTracks()[0]?.addEventListener(
+      "ended",
+      () => {
+        if (videos.current[kind] !== stream) return;
+        void setVideo(kind, undefined).catch(() => {});
+      },
+      { once: true },
+    );
+  }
+
+  /** 更新单路视频的轨道，独立于另一条视频轨道和麦克风。尚未协商的连接会在 bindLocalTracks 中读取最新状态。 */
+  async function setVideo(kind: VideoKind, stream: MediaStream | undefined) {
+    const old = videos.current[kind];
+    const id = current.current;
+    videos.current = { ...videos.current, [kind]: stream };
+    setLocalVideo(videos.current);
+    old?.getTracks().forEach((track) => track.stop());
+    if (stream) watchVideoEnd(kind, stream);
+    const track = stream?.getVideoTracks()[0] || null;
+    // 在每条连接的信令队列中替换轨道，避免与正在进行的 offer/answer 同时修改。
+    const replacements = [...peers.current.values()].map((peer) =>
+      enqueue(peer, async () => {
+        const slots = peer.pc
+          .getTransceivers()
+          .filter((slot) => slot.receiver.track.kind === "video");
+        await slots[kind === "camera" ? 0 : 1]?.sender.replaceTrack(track);
+      }),
+    );
+    if (id !== undefined) void publishMedia(id);
+    await Promise.all(replacements);
+  }
+
+  /** 原生屏幕选择器只能由点击事件触发；应用无法自行选择或授权用户屏幕。 */
+  async function toggleVideo(kind: VideoKind) {
+    const id = current.current;
+    if (id === undefined || mediaBusyRef.current) return;
+    const version = generation.current;
+    mediaBusyRef.current = true;
+    setMediaBusy(kind);
+    let stream: MediaStream | undefined;
+    try {
+      if (videos.current[kind]) {
+        await setVideo(kind, undefined);
+        return;
+      }
+      if (kind === "screen") {
+        if (!navigator.mediaDevices?.getDisplayMedia)
+          throw new Error("当前浏览器不支持共享屏幕，请使用 HTTPS 或本机地址打开");
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 15, max: 20 } },
+          audio: false,
+        });
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 20, max: 30 },
+          },
+          audio: false,
+        });
+      }
+      // 用户选择设备期间可能已经挂断，及时释放新获取的轨道，避免后台继续采集。
+      if (
+        !alive.current ||
+        current.current !== id ||
+        generation.current !== version ||
+        stream.getVideoTracks()[0]?.readyState !== "live"
+      ) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      await setVideo(kind, stream);
+    } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (current.current === id && generation.current === version) {
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          message.info(kind === "screen" ? "已取消屏幕共享或未授权" : "未获得摄像头权限");
+        } else {
+          message.error((error as Error).message || "无法连接媒体设备");
+        }
+      }
+    } finally {
+      if (generation.current === version) {
+        mediaBusyRef.current = false;
+        setMediaBusy(undefined);
+      }
+    }
+  }
+
   // 来电提示音仅在浏览器允许音频播放时响起；来电卡片始终可见。
   useEffect(() => {
     if (!incoming) return;
@@ -575,6 +783,11 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
   const connectedPeers =
     active?.participants.filter((p) => p.id !== userId && peerStates[peerKey(p)] === "connected")
       .length || 0;
+  const videoMode = active?.mode === "VIDEO" || Boolean(localVideo.camera);
+  const hasScreen =
+    Boolean(localVideo.screen) ||
+    active?.participants.some((person) => person.id !== userId && person.screenSharing);
+  const showStage = videoMode || hasScreen;
   return (
     <VoiceContext.Provider
       value={{ calls, currentId, busy, start, show: () => setMinimized(false) }}
@@ -588,31 +801,51 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
       {incoming && (
         <CallWindow
           key={`incoming-${incoming.id}`}
-          title={incoming.group ? "群语音通话邀请" : "语音来电"}
+          title={
+            incoming.group
+              ? incoming.mode === "VIDEO"
+                ? "群视频通话邀请"
+                : "群语音通话邀请"
+              : incoming.mode === "VIDEO"
+                ? "视频来电"
+                : "语音来电"
+          }
           width={380}
         >
           <div className="imVoicePanel">
             <Avatar
               size={72}
               src={(incoming.inviter || incoming.initiator).avatar || undefined}
-              icon={<PhoneOutlined />}
+              icon={incoming.mode === "VIDEO" ? <VideoCameraOutlined /> : <PhoneOutlined />}
             />
             <Title level={4}>{(incoming.inviter || incoming.initiator).name}</Title>
             <Text type="secondary">
-              {incoming.group ? `邀请你加入「${incoming.name}」语音通话` : "邀请你进行语音通话"}
+              {incoming.group
+                ? `邀请你加入「${incoming.name}」${incoming.mode === "VIDEO" ? "视频" : "语音"}通话`
+                : `邀请你进行${incoming.mode === "VIDEO" ? "视频" : "语音"}通话`}
             </Text>
             <div className="imVoiceActions">
               <Button danger onClick={() => void leave(incoming.id)} loading={busy}>
                 拒接
               </Button>
               <Button
-                type="primary"
+                type={incoming.mode === "VIDEO" ? "default" : "primary"}
                 icon={<PhoneOutlined />}
                 loading={busy}
                 onClick={() => void connect(`/im/calls/${incoming.id}/join`, {})}
               >
-                {incoming.group ? "加入通话" : "接听"}
+                {incoming.mode === "VIDEO" ? "仅语音接听" : incoming.group ? "加入通话" : "接听"}
               </Button>
+              {incoming.mode === "VIDEO" && (
+                <Button
+                  type="primary"
+                  icon={<VideoCameraOutlined />}
+                  loading={busy}
+                  onClick={() => void connect(`/im/calls/${incoming.id}/join`, {}, true)}
+                >
+                  视频接听
+                </Button>
+              )}
             </div>
           </div>
         </CallWindow>
@@ -621,33 +854,45 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
         <Button
           className="imVoiceFloating"
           type="primary"
-          icon={<PhoneOutlined />}
+          icon={videoMode ? <VideoCameraOutlined /> : <PhoneOutlined />}
           onClick={() => setMinimized(false)}
         >
           {active.name} · {duration(active.connectedAt, now)} {muted ? " · 已静音" : ""}
+          {localVideo.screen ? " · 共享中" : ""}
         </Button>
       )}
       {active && (
         <CallWindow
           key={`active-${active.id}`}
-          title={active.group ? "群语音通话" : "个人语音通话"}
-          width={420}
+          title={`${active.group ? "群" : "个人"}${videoMode ? "视频" : "语音"}通话`}
+          width={showStage ? 760 : 420}
           hidden={minimized}
         >
           <div className="imVoicePanel">
-            <Avatar
-              size={72}
-              src={active.avatar || undefined}
-              icon={active.group ? <TeamOutlined /> : <PhoneOutlined />}
-            />
+            {!showStage && (
+              <Avatar
+                size={72}
+                src={active.avatar || undefined}
+                icon={active.group ? <TeamOutlined /> : <PhoneOutlined />}
+              />
+            )}
             <Title level={4}>{active.name}</Title>
             <Tag color={connectedPeers ? "green" : "blue"}>
               {connectedPeers
                 ? `通话中 · ${duration(active.connectedAt, now)}`
                 : active.participants.length > 1
-                  ? "正在建立语音连接"
+                  ? "正在建立媒体连接"
                   : "等待成员接听"}
             </Tag>
+            {showStage && (
+              <CallMediaStage
+                participants={active.participants}
+                userId={userId}
+                local={localVideo}
+                remote={remoteVideo}
+                videoMode={videoMode}
+              />
+            )}
             <div className="imVoiceParticipants">
               {active.participants.map((person) => (
                 <div key={peerKey(person)} className="imVoiceParticipant">
@@ -707,6 +952,24 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
                 onClick={toggleMute}
               >
                 {muted ? "取消静音" : "静音"}
+              </Button>
+              <Button
+                icon={localVideo.camera ? <VideoCameraOutlined /> : <VideoCameraAddOutlined />}
+                type={localVideo.camera ? "primary" : "default"}
+                loading={mediaBusy === "camera"}
+                disabled={mediaBusy !== undefined && mediaBusy !== "camera"}
+                onClick={() => void toggleVideo("camera")}
+              >
+                {localVideo.camera ? "关闭摄像头" : "开启摄像头"}
+              </Button>
+              <Button
+                icon={<DesktopOutlined />}
+                type={localVideo.screen ? "primary" : "default"}
+                loading={mediaBusy === "screen"}
+                disabled={mediaBusy !== undefined && mediaBusy !== "screen"}
+                onClick={() => void toggleVideo("screen")}
+              >
+                {localVideo.screen ? "停止共享" : "共享屏幕"}
               </Button>
               <Button
                 danger

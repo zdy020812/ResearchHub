@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
 
-/** 登录用户的语音通话与 WebRTC 信令接口。身份从现有 Cookie 取得，写操作继续经过 CSRF 校验。 */
+/** 登录用户的音视频通话与 WebRTC 信令接口。身份从现有 Cookie 取得，写操作继续经过 CSRF 校验。 */
 @RestController
 @RequestMapping("/api/im/calls")
 public class VoiceCallController {
@@ -75,6 +75,16 @@ public class VoiceCallController {
   ) {
     calls.heartbeat(auth.current(r), id, body);
     return Map.of("ok", true);
+  }
+
+  /** 摄像头与屏幕开关由已接听的浏览器上报，媒体内容仍通过 WebRTC 传输。 */
+  @PostMapping("/{id}/media")
+  public Object media(
+    HttpServletRequest r,
+    @PathVariable long id,
+    @RequestBody VoiceCalls.Media body
+  ) {
+    return calls.media(auth.current(r), id, body);
   }
 
   @PostMapping("/{id}/signal")

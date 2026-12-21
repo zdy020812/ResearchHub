@@ -12,7 +12,7 @@ import {
   message,
 } from "antd";
 import { api } from "../api";
-import type { GroupDetail } from "./types";
+import type { CallMode, GroupDetail } from "./types";
 
 const { Text } = Typography;
 
@@ -23,6 +23,7 @@ export default function GroupCallPicker({
   onClose,
   onStart,
   mode = "start",
+  callMode = "AUDIO",
   excludedIds = [],
   confirming = false,
 }: {
@@ -31,6 +32,7 @@ export default function GroupCallPicker({
   onClose: () => void;
   onStart: (memberIds: number[]) => void;
   mode?: "start" | "invite";
+  callMode?: CallMode;
   excludedIds?: number[];
   confirming?: boolean;
 }) {
@@ -69,7 +71,13 @@ export default function GroupCallPicker({
 
   return (
     <Modal
-      title={mode === "invite" ? "邀请群成员加入通话" : "选择群通话成员"}
+      title={
+        mode === "invite"
+          ? "邀请群成员加入通话"
+          : callMode === "VIDEO"
+            ? "选择群视频通话成员"
+            : "选择群通话成员"
+      }
       zIndex={mode === "invite" ? 1300 : undefined}
       open
       onCancel={onClose}
@@ -98,7 +106,7 @@ export default function GroupCallPicker({
           <Text type="secondary">
             {mode === "invite"
               ? "选择尚未加入或可以再次邀请的群成员。"
-              : "选择本次参与语音通话的群成员，只有被选中的成员会收到来电。"}
+              : `选择本次参与${callMode === "VIDEO" ? "视频" : "语音"}通话的群成员，只有被选中的成员会收到来电。`}
           </Text>
           <Input.Search
             aria-label="搜索群通话成员"

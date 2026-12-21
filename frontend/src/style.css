@@ -3217,6 +3217,20 @@ a {
   margin: 0;
 }
 
+/* 好友验证弹窗的字数提示使用正常文档流，避免覆盖底部操作按钮。 */
+.imFriendRequestField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.imFriendRequestCount {
+  align-self: flex-end;
+  line-height: 20px;
+  color: #8c8c8c;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 语音通话记录由服务端生成，在原聊天气泡内区分通话时长与未接状态。 */
 .imCallRecord {
   display: inline-flex;
@@ -3227,4 +3241,79 @@ a {
 }
 .imCallRecordMissed {
   color: #c94b4b;
+}
+
+/* 视频和共享画面位于通话浮窗内部，屏幕内容保持完整比例，摄像头按可用宽度自动排列。 */
+.imMediaStage {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.imMediaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+}
+.imMediaTile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #182536;
+  color: #fff;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+}
+.imMediaCamera {
+  max-height: 220px;
+}
+.imMediaScreen {
+  max-height: min(420px, 50dvh);
+}
+.imMediaTile video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.imMediaMirror {
+  transform: scaleX(-1);
+}
+.imMediaPlaceholder {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #c3d0e0;
+  font-size: 13px;
+  padding-bottom: 25px;
+}
+.imMediaCaption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #101a2acc;
+  font-size: 12px;
+  text-align: left;
+}
+.imMediaCaption span:not(.anticon) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.imMediaCaption .ant-btn {
+  color: #fff;
+}
+.imMediaTile video:fullscreen {
+  background: #101a2a;
+  object-fit: contain;
 }

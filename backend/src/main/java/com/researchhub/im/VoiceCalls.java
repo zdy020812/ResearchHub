@@ -11,15 +11,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 语音通话的控制面。MySQL 记录通话、参与成员和临时 WebRTC 信令，
- * Redis/WebSocket 仅负责唤醒客户端同步。真实声音通过浏览器之间的 WebRTC 加密媒体连接传输。
+ * 实时音视频通话的控制面。MySQL 记录通话、参与成员和临时 WebRTC 信令，
+ * Redis/WebSocket 仅负责唤醒客户端同步。音频、摄像头画面和屏幕共享通过 WebRTC 加密媒体连接传输。
  */
 @Service
 public class VoiceCalls {
 
-  public record Start(long conversationId, String clientId, List<Long> memberIds) {}
+  public record Start(
+    long conversationId,
+    String clientId,
+    List<Long> memberIds,
+    String mode,
+    Boolean cameraEnabled
+  ) {}
 
-  public record Client(String clientId) {}
+  public record Client(String clientId, Boolean cameraEnabled) {}
+
+  /** 当前接听设备的媒体开关，允许摄像头和共享屏幕同时开启。 */
+  public record Media(String clientId, boolean cameraEnabled, boolean screenSharing) {}
 
   public record Invite(String clientId, List<Long> memberIds) {}
 
@@ -60,7 +69,7 @@ public class VoiceCalls {
     this.turnCredential = turnCredential;
   }
 
-  /** ICE 配置由部署环境提供，浏览器用 STUN 发现地址，必要时用 TURN 中继语音。 */
+  /** ICE 配置由部署环境提供，浏览器用 STUN 发现地址，必要时用 TURN 中继媒体。 */
   public List<Map<String, String>> iceServers() {
     var servers = new ArrayList<Map<String, String>>();
     if (!stun.isBlank()) servers.add(Map.of("urls", stun));
@@ -120,7 +129,7 @@ public class VoiceCalls {
   }
 
   /** 一次事务为加入者绑定浏览器实例；唯一有效成员键避免同一账号并发加入两个通话。 */
-  private void joinMember(long call, User user, String device) {
+  private void joinMember(long call, User user, String device, boolean cameraEnabled) {
     var rows = db.queryForList(
       "SELECT * FROM im_voice_member WHERE call_id=? AND user_id=? FOR UPDATE",
       call,
@@ -136,14 +145,16 @@ public class VoiceCalls {
     if (rows.isEmpty()) throw im.missing();
     try {
       db.update(
-        "UPDATE im_voice_member SET state='JOINED',client_id=?,heartbeat_at=UTC_TIMESTAMP(6),joined_at=COALESCE(joined_at,UTC_TIMESTAMP(6)) WHERE call_id=? AND user_id=?",
+        "UPDATE im_voice_member SET state='JOINED',client_id=?,camera_enabled=?,screen_sharing=FALSE,heartbeat_at=UTC_TIMESTAMP(6),joined_at=COALESCE(joined_at,UTC_TIMESTAMP(6)) WHERE call_id=? AND user_id=?",
         device,
+        cameraEnabled,
         call,
         user.id
       );
     } catch (DuplicateKeyException e) {
       throw im.conflict("您已在其他通话中，请先挂断");
     }
+    if (cameraEnabled) db.update("UPDATE im_voice_call SET media_mode='VIDEO' WHERE id=?", call);
   }
 
   /** 通知只发送给本次通话的受邀者及发起者，未选择的群成员不会收到来电。 */
@@ -183,6 +194,9 @@ public class VoiceCalls {
   @Transactional
   public Map<String, Object> start(User user, Start request) {
     String device = client(request.clientId());
+    String mode = request.mode() == null ? "AUDIO" : request.mode();
+    if (!Set.of("AUDIO", "VIDEO").contains(mode)) throw im.bad("无效的通话模式");
+    boolean cameraEnabled = Boolean.TRUE.equals(request.cameraEnabled());
     long conversation = request.conversationId();
     var c = permitted(user, conversation, true);
     var existing = db.queryForList(
@@ -201,15 +215,16 @@ public class VoiceCalls {
           )
           .isEmpty()
       ) {
-        throw im.conflict("本群已有一场语音通话，请等待该通话结束后再发起");
+        throw im.conflict("本群已有一场通话，请等待该通话结束后再发起");
       }
-      return joinLocked(user, existing.get(0), id, device);
+      return joinLocked(user, existing.get(0), id, device, cameraEnabled);
     }
     Set<Long> chosen = recipients(user, c, request.memberIds());
     db.update(
-      "INSERT INTO im_voice_call(conversation_id,initiator_id,ring_until) VALUES(?,?,UTC_TIMESTAMP(6)+INTERVAL 45 SECOND)",
+      "INSERT INTO im_voice_call(conversation_id,initiator_id,ring_until,media_mode) VALUES(?,?,UTC_TIMESTAMP(6)+INTERVAL 45 SECOND,?)",
       conversation,
-      user.id
+      user.id,
+      mode
     );
     long id = Objects.requireNonNull(db.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
     // 只写入经过校验的被选成员和本人。每位受邀者各有响铃期限。
@@ -226,26 +241,33 @@ public class VoiceCalls {
         member,
         user.id
       );
-    joinMember(id, user, device);
+    joinMember(id, user, device, cameraEnabled);
     notifyCall(id);
     return view(user, id);
   }
 
   @Transactional
   public Map<String, Object> join(User user, long id, Client request) {
-    return joinLocked(user, lock(user, id), id, client(request.clientId()));
+    return joinLocked(
+      user,
+      lock(user, id),
+      id,
+      client(request.clientId()),
+      Boolean.TRUE.equals(request.cameraEnabled())
+    );
   }
 
   private Map<String, Object> joinLocked(
     User user,
     Map<String, Object> call,
     long id,
-    String device
+    String device,
+    boolean cameraEnabled
   ) {
     open(call);
     invited(id, user.id);
     assertBeforeTimeout(call, id);
-    joinMember(id, user, device);
+    joinMember(id, user, device, cameraEnabled);
     if (joined(id) >= 2) db.update(
       "UPDATE im_voice_call SET connected_at=COALESCE(connected_at,UTC_TIMESTAMP(6)) WHERE id=?",
       id
@@ -267,7 +289,7 @@ public class VoiceCalls {
     enrolled(id, user.id, device);
     long conversation = im.number(call, "conversation_id");
     var c = im.conversation(user, conversation, false);
-    if (!im.isGroup(c)) throw im.bad("仅群语音通话支持邀请其他成员");
+    if (!im.isGroup(c)) throw im.bad("仅群通话支持邀请其他成员");
     Set<Long> chosen = recipients(user, c, request.memberIds());
     int changed = 0;
     for (long member : chosen) {
@@ -280,7 +302,7 @@ public class VoiceCalls {
       );
       if (inserted > 0) changed++;
       else changed += db.update(
-        "UPDATE im_voice_member SET state='INVITED',client_id=NULL,heartbeat_at=NULL,invited_by=?,invited_until=UTC_TIMESTAMP(6)+INTERVAL 45 SECOND WHERE call_id=? AND user_id=? AND (state IN ('DECLINED','LEFT') OR (state='INVITED' AND COALESCE(invited_until,?)<=UTC_TIMESTAMP(6)))",
+        "UPDATE im_voice_member SET state='INVITED',client_id=NULL,camera_enabled=FALSE,screen_sharing=FALSE,heartbeat_at=NULL,invited_by=?,invited_until=UTC_TIMESTAMP(6)+INTERVAL 45 SECOND WHERE call_id=? AND user_id=? AND (state IN ('DECLINED','LEFT') OR (state='INVITED' AND COALESCE(invited_until,?)<=UTC_TIMESTAMP(6)))",
         user.id,
         id,
         member,
@@ -327,7 +349,7 @@ public class VoiceCalls {
       id
     );
     db.update(
-      "UPDATE im_voice_member SET state='LEFT',client_id=NULL WHERE call_id=? AND state IN ('INVITED','JOINED')",
+      "UPDATE im_voice_member SET state='LEFT',client_id=NULL,camera_enabled=FALSE,screen_sharing=FALSE WHERE call_id=? AND state IN ('INVITED','JOINED')",
       id
     );
     db.update("DELETE FROM im_voice_signal WHERE call_id=?", id);
@@ -351,7 +373,7 @@ public class VoiceCalls {
     if ("JOINED".equals(member.get("state"))) {
       if (!device.equals(member.get("client_id"))) throw im.conflict("请在接听设备上挂断");
       db.update(
-        "UPDATE im_voice_member SET state='LEFT',client_id=NULL WHERE call_id=? AND user_id=?",
+        "UPDATE im_voice_member SET state='LEFT',client_id=NULL,camera_enabled=FALSE,screen_sharing=FALSE WHERE call_id=? AND user_id=?",
         id,
         user.id
       );
@@ -386,6 +408,35 @@ public class VoiceCalls {
       user.id,
       device
     );
+  }
+
+  /**
+   * 同步当前成员的媒体状态。通话模式和共享历史一旦启用便保留到通话结束，
+   * 接收端据此展示画面，聊天记录也能准确反映通话类型。
+   */
+  @Transactional
+  public Map<String, Object> media(User user, long id, Media request) {
+    String device = client(request.clientId());
+    var call = lock(user, id);
+    open(call);
+    enrolled(id, user.id, device);
+    db.update(
+      "UPDATE im_voice_member SET camera_enabled=?,screen_sharing=? WHERE call_id=? AND user_id=?",
+      request.cameraEnabled(),
+      request.screenSharing(),
+      id,
+      user.id
+    );
+    if (request.cameraEnabled()) db.update(
+      "UPDATE im_voice_call SET media_mode='VIDEO' WHERE id=?",
+      id
+    );
+    if (request.screenSharing()) db.update(
+      "UPDATE im_voice_call SET screen_shared=TRUE WHERE id=?",
+      id
+    );
+    notifyCall(id);
+    return view(user, id);
   }
 
   /** 信令只允许实际加入同一通话的两个浏览器交换，内容有类型和大小限制。 */
@@ -460,7 +511,7 @@ public class VoiceCalls {
     if (mine.isEmpty()) throw im.missing();
     var participants = db
       .queryForList(
-        "SELECT vm.user_id,vm.client_id,u.id,u.nickname,u.avatar,u.status FROM im_voice_member vm JOIN im_conversation_member m ON m.conversation_id=? AND m.user_id=vm.user_id JOIN app_user u ON u.id=vm.user_id AND u.status=1 WHERE vm.call_id=? AND vm.state='JOINED' ORDER BY vm.user_id",
+        "SELECT vm.user_id,vm.client_id,vm.camera_enabled,vm.screen_sharing,u.id,u.nickname,u.avatar,u.status FROM im_voice_member vm JOIN im_conversation_member m ON m.conversation_id=? AND m.user_id=vm.user_id JOIN app_user u ON u.id=vm.user_id AND u.status=1 WHERE vm.call_id=? AND vm.state='JOINED' ORDER BY vm.user_id",
         conversation,
         id
       )
@@ -468,6 +519,8 @@ public class VoiceCalls {
       .map(r -> {
         var item = new LinkedHashMap<>(im.person(r));
         item.put("clientId", r.get("client_id"));
+        item.put("cameraEnabled", r.get("camera_enabled"));
+        item.put("screenSharing", r.get("screen_sharing"));
         return item;
       })
       .toList();
@@ -479,6 +532,7 @@ public class VoiceCalls {
     result.put("avatar", info.get("avatar"));
     result.put("initiator", im.person(im.member(im.number(call, "initiator_id"))));
     result.put("status", call.get("status"));
+    result.put("mode", call.get("media_mode"));
     result.put("ringUntil", call.get("ring_until"));
     result.put(
       "myRingUntil",
@@ -567,7 +621,7 @@ public class VoiceCalls {
       );
       for (long member : expired) {
         db.update(
-          "UPDATE im_voice_member SET state='LEFT',client_id=NULL WHERE call_id=? AND user_id=?",
+          "UPDATE im_voice_member SET state='LEFT',client_id=NULL,camera_enabled=FALSE,screen_sharing=FALSE WHERE call_id=? AND user_id=?",
           id,
           member
         );

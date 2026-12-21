@@ -29,6 +29,7 @@ import {
   TeamOutlined,
   SettingOutlined,
   PhoneOutlined,
+  VideoCameraOutlined,
 } from "@ant-design/icons";
 import { api, type User } from "../api";
 import Preview from "../library/Preview";
@@ -40,6 +41,7 @@ import { CreateGroupDialog, GroupAvatar, GroupSettings } from "./GroupDialogs";
 import {
   chatTime,
   callRecordText,
+  type CallMode,
   imChanged,
   IM_CHANGED,
   previewText,
@@ -85,7 +87,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
   const [searchOpen, setSearchOpen] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [settingsGroup, setSettingsGroup] = useState<number>();
-  const [callPicker, setCallPicker] = useState<number>();
+  const [callPicker, setCallPicker] = useState<{ id: number; mode: CallMode }>();
   const [memberProfile, setMemberProfile] = useState<Member>();
   const [searchingMembers, setSearchingMembers] = useState(false);
   const [list, setList] = useState<ChatMessage[]>([]);
@@ -503,7 +505,8 @@ export default function MessageCenter({ user, connected }: { user: User; connect
             <span
               className={`imCallRecord${m.call?.missed || m.call?.declined ? " imCallRecordMissed" : ""}`}
             >
-              <PhoneOutlined /> {m.call ? callRecordText(m.call) : "语音通话记录"}
+              {m.call?.mode === "VIDEO" ? <VideoCameraOutlined /> : <PhoneOutlined />}{" "}
+              {m.call ? callRecordText(m.call) : "通话记录"}
             </span>
           ) : m.kind === "IMAGE" && m.imageUrl && /^\/api\/im\/images\/\d+$/.test(m.imageUrl) ? (
             <Image src={m.imageUrl} alt="聊天图片" className="imImage" />
@@ -702,7 +705,8 @@ export default function MessageCenter({ user, connected }: { user: User; connect
                     onClick={() => {
                       if (conversationCall && voice.currentId === conversationCall.id) voice.show();
                       else if (conversationCall) voice.start(active.id);
-                      else if (active.type === "GROUP") setCallPicker(active.id);
+                      else if (active.type === "GROUP")
+                        setCallPicker({ id: active.id, mode: "AUDIO" });
                       else voice.start(active.id);
                     }}
                   >
@@ -716,6 +720,21 @@ export default function MessageCenter({ user, connected }: { user: User; connect
                         ? "群语音通话"
                         : "语音通话"}
                   </Button>
+                  {/* 视频通话沿用同一会话与群成员选择流程，进行中的通话通过原按钮返回。 */}
+                  {!conversationCall && (
+                    <Button
+                      size="small"
+                      icon={<VideoCameraOutlined />}
+                      disabled={!active.canSend || voice.busy}
+                      onClick={() => {
+                        if (active.type === "GROUP")
+                          setCallPicker({ id: active.id, mode: "VIDEO" });
+                        else voice.start(active.id, undefined, "VIDEO");
+                      }}
+                    >
+                      {active.type === "GROUP" ? "群视频通话" : "视频通话"}
+                    </Button>
+                  )}
                   {active.type === "GROUP" && (
                     <Button
                       size="small"
@@ -980,14 +999,15 @@ export default function MessageCenter({ user, connected }: { user: User; connect
       )}
       {callPicker !== undefined && (
         <GroupCallPicker
-          key={callPicker}
-          groupId={callPicker}
+          key={callPicker.id}
+          groupId={callPicker.id}
+          callMode={callPicker.mode}
           userId={user.id}
           onClose={() => setCallPicker(undefined)}
           onStart={(ids) => {
             const group = callPicker;
             setCallPicker(undefined);
-            voice.start(group, ids);
+            voice.start(group.id, ids, group.mode);
           }}
         />
       )}

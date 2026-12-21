@@ -477,7 +477,7 @@ public class ImService {
 
   /**
    * 同一通话记录按阅读者的实际接听情况展示。只有本次受邀且从未接听的成员
-   * 会看到未接来电状态；其他群成员看到公共通话结果，音频内容不会保存在消息中。
+   * 会看到未接来电状态；其他群成员看到公共通话结果，音视频和共享画面不会保存在消息中。
    */
   private Map<String, Object> callSummary(
     User user,
@@ -486,7 +486,7 @@ public class ImService {
     boolean group
   ) {
     var call = row(
-      "SELECT vc.initiator_id,vc.connected_at,vc.ended_at,COALESCE(TIMESTAMPDIFF(SECOND,vc.connected_at,vc.ended_at),0) AS duration_seconds,vm.user_id AS invited_user,vm.joined_at,vm.state FROM im_voice_call vc LEFT JOIN im_voice_member vm ON vm.call_id=vc.id AND vm.user_id=? WHERE vc.id=? AND vc.conversation_id=? AND vc.status='ENDED'",
+      "SELECT vc.initiator_id,vc.connected_at,vc.ended_at,vc.media_mode,vc.screen_shared,COALESCE(TIMESTAMPDIFF(SECOND,vc.connected_at,vc.ended_at),0) AS duration_seconds,vm.user_id AS invited_user,vm.joined_at,vm.state FROM im_voice_call vc LEFT JOIN im_voice_member vm ON vm.call_id=vc.id AND vm.user_id=? WHERE vc.id=? AND vc.conversation_id=? AND vc.status='ENDED'",
       user.id,
       callId,
       message.get("conversation_id")
@@ -518,6 +518,8 @@ public class ImService {
     result.put("declined", declined);
     result.put("otherDeclined", otherDeclined);
     result.put("participantCount", participants);
+    result.put("mode", call.get("media_mode"));
+    result.put("screenShared", call.get("screen_shared"));
     return result;
   }
 

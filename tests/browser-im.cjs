@@ -28,7 +28,7 @@ async function until(fn, timeout = 6000) {
   async function login(role) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 1000 },
-      permissions: ["microphone"],
+      permissions: ["microphone", "camera"],
     });
     page.setDefaultTimeout(10000);
     await page.addInitScript(() => {
@@ -40,6 +40,27 @@ async function until(fn, timeout = 6000) {
           super(...args);
           window.voiceTestPeers.push(this);
         }
+      };
+      // 无头浏览器无法操作系统共享选择器，使用动态 Canvas 模拟选中的桌面。
+      // 业务代码仍调用原生 getDisplayMedia；测试画面通过真实 WebRTC 视频通道传输。
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 960;
+        canvas.height = 540;
+        const context = canvas.getContext("2d");
+        const stream = canvas.captureStream(15);
+        const track = stream.getVideoTracks()[0];
+        window.testScreenTrack = track;
+        let frame = 0;
+        const timer = setInterval(() => {
+          if (track.readyState === "ended") {
+            clearInterval(timer);
+            return;
+          }
+          context.fillStyle = frame++ % 2 ? "#234a80" : "#d9ebff";
+          context.fillRect(0, 0, 960, 540);
+        }, 70);
+        return stream;
       };
       const Native = window.WebSocket;
       window.WebSocket = class extends Native {
@@ -94,10 +115,50 @@ async function until(fn, timeout = 6000) {
       return true;
     }, count);
   }
+  /** 验证远端解码后的真实画面，而不依赖媒体开启标记。 */
+  async function videoReceived(page, kind, count) {
+    return page.evaluate(
+      ({ kind, count }) => {
+        const videos = [...document.querySelectorAll(`video[data-media-kind="${kind}"]`)];
+        return (
+          videos.filter(
+            (video) =>
+              !video.getAttribute("aria-label").includes("（我）") &&
+              video.readyState >= 2 &&
+              video.videoWidth > 0,
+          ).length === count
+        );
+      },
+      { kind, count },
+    );
+  }
   async function activeCall(page, conversation) {
     const view = await ok(page, "/im/calls/sync?clientId=voice-test-observer");
     return view.calls.find((c) => c.conversationId === conversation);
   }
+  // 验证文本框、计数以及底部按钮的几何位置，防止嵌套 Modal 在窄屏出现覆盖。
+  async function checkFriendRequestLayout(dialog, expectedLength) {
+    const field = dialog.getByLabel("好友验证消息");
+    const count = dialog.locator(".imFriendRequestCount");
+    const footer = dialog.locator(".ant-modal-footer");
+    await until(async () => {
+      const [inputBox, countBox, footerBox] = await Promise.all([
+        field.boundingBox(),
+        count.boundingBox(),
+        footer.boundingBox(),
+      ]);
+      return (
+        inputBox &&
+        countBox &&
+        footerBox &&
+        countBox.y >= inputBox.y + inputBox.height + 4 &&
+        footerBox.y >= countBox.y + countBox.height + 8 &&
+        countBox.x + countBox.width <= inputBox.x + inputBox.width + 1
+      );
+    });
+    assert.equal((await count.innerText()).trim(), expectedLength + " / 200");
+  }
+
   try {
     console.log("登录并建立真实 WebSocket");
     const a = await login("alice");
@@ -115,6 +176,7 @@ async function until(fn, timeout = 6000) {
     await search.getByRole("button", { name: /添加好友/ }).click();
     const request = a.getByRole("dialog", { name: /添加好友 ·/ });
     await request.getByLabel("好友验证消息").fill("一起讨论实验");
+    await checkFriendRequestLayout(request, "一起讨论实验".length);
     await request.getByRole("button", { name: "发送申请" }).click();
     await until(async () => (await ok(b, "/im/badge")).requests === 1);
     await b.getByRole("tab", { name: /好友申请/ }).click();
@@ -223,6 +285,74 @@ async function until(fn, timeout = 6000) {
     await until(async () => (await ok(b, "/im/badge")).unread === 0);
     console.log("PASS 聊天记录持久化通话时长、未接来电和未读提醒");
     console.log("PASS 个人语音真实双向 RTP、全局来电、静音、导航持续通话、挂断与拒接");
+    // 私聊视频来电可以仅语音接听，再独立打开摄像头，同时共享屏幕。
+    await a
+      .locator(".imChatHead")
+      .getByRole("button", { name: /视频通话/ })
+      .click();
+    const videoIncoming = b.getByRole("dialog", { name: "视频来电" });
+    await videoIncoming.getByRole("button", { name: "仅语音接听" }).click();
+    const videoA = a.getByRole("dialog", { name: "个人视频通话" });
+    const videoB = b.getByRole("dialog", { name: "个人视频通话" });
+    const videoCall = await activeCall(a, conversation);
+    await until(
+      async () =>
+        (await mediaConnected(a, 1)) &&
+        (await mediaConnected(b, 1)) &&
+        (await videoReceived(b, "camera", 1)),
+      25000,
+    );
+    assert.equal(
+      await videoB.locator('video[data-media-kind="camera"][aria-label*="（我）"]').count(),
+      0,
+    );
+    await videoB.getByRole("button", { name: "开启摄像头" }).click();
+    await until(() => videoReceived(a, "camera", 1), 20000);
+    await videoA.getByRole("button", { name: "共享屏幕" }).click();
+    await until(
+      async () => (await videoReceived(b, "screen", 1)) && (await videoReceived(b, "camera", 1)),
+      20000,
+    );
+    assert.equal(
+      (
+        await api(admin, "/im/calls/" + videoCall.id + "/media", "POST", {
+          clientId: "unauthorized-test",
+          cameraEnabled: true,
+          screenSharing: true,
+        })
+      ).status(),
+      404,
+    );
+    // 模拟用户从浏览器自身的共享提示栏停止共享，接收端应立即移除共享画面。
+    await a.evaluate(() => {
+      window.testScreenTrack.stop();
+      window.testScreenTrack.dispatchEvent(new Event("ended"));
+    });
+    await until(
+      async () => (await videoReceived(b, "screen", 0)) && (await videoReceived(b, "camera", 1)),
+    );
+    await videoA.getByRole("button", { name: "关闭摄像头" }).click();
+    await until(() => videoReceived(b, "camera", 0));
+    assert(await mediaConnected(a, 1));
+    await videoA.getByRole("button", { name: "开启摄像头" }).click();
+    await until(() => videoReceived(b, "camera", 1), 20000);
+    await videoB.getByRole("button", { name: /挂\s*断/ }).click();
+    await until(async () => !(await activeCall(a, conversation)));
+    await until(async () => {
+      const record = (await ok(a, path + "/messages")).find(
+        (m) => m.kind === "CALL" && m.call.id === videoCall.id,
+      );
+      return (
+        record?.call.mode === "VIDEO" && record.call.screenShared === true && record.call.connected
+      );
+    });
+    await b
+      .locator(".imCallRecord")
+      .filter({ hasText: /视频通话.*屏幕共享/ })
+      .waitFor();
+    await until(async () => (await ok(b, "/im/badge")).unread === 0);
+    console.log("PASS 私聊视频、仅语音接听、摄像头切换、独立屏幕 RTP、浏览器停止共享与通话历史");
+
     // 两个浏览器进入好友会话，通过推送而非网页刷新收到消息和已读回执。
     await a.goto(base + "/messages?peer=" + bid);
     await b.goto(base + "/messages?peer=" + aid);
@@ -289,6 +419,24 @@ async function until(fn, timeout = 6000) {
       visibility: "PUBLIC",
       publicConsent: true,
     });
+    // 复现附件场景：经验社区成员资料弹窗之上的好友申请弹窗，检查桌面和手机布局。
+    await admin.goto(base + "/community");
+    const authorPost = admin.locator(".communityPostCard").filter({ hasText: publicPost.title });
+    await authorPost
+      .locator(".communityAuthor")
+      .getByRole("button", { name: /IM alice/ })
+      .click();
+    const communityMember = admin.getByRole("dialog", { name: "社区成员" });
+    await communityMember.getByRole("button", { name: /添加好友/ }).click();
+    const communityRequest = admin.getByRole("dialog", { name: /添加好友 ·/ });
+    await checkFriendRequestLayout(communityRequest, 0);
+    await admin.setViewportSize({ width: 390, height: 844 });
+    await communityRequest.getByLabel("好友验证消息").fill("验".repeat(200));
+    await checkFriendRequestLayout(communityRequest, 200);
+    await communityRequest.getByRole("button", { name: /取\s*消/ }).click();
+    await communityMember.locator(".ant-modal-close").click();
+    await admin.setViewportSize({ width: 1440, height: 1000 });
+    console.log("PASS 经验社区好友申请弹窗桌面与390px布局，字数及操作按钮无重叠");
     const privatePost = await ok(a, "/posts", "POST", {
       title: "IM 私密草稿 " + suffix,
       body: "私密实验说明",
@@ -640,19 +788,19 @@ async function until(fn, timeout = 6000) {
 
     console.log("PASS 指定群通话参与者、未受邀权限、拖动窗口以及通话时使用聊天页面");
 
-    // 群电话采用 WebRTC Mesh，三台浏览器各收到两条实际远端语音流。
-    console.log("开始群 WebRTC 语音验收");
+    // 群视频采用 WebRTC Mesh，三台浏览器各收到两条音频及视频流。
+    console.log("开始群 WebRTC 视频及屏幕共享验收");
     await a
       .locator(".imChatHead")
-      .getByRole("button", { name: /群语音通话/ })
+      .getByRole("button", { name: /群视频通话/ })
       .click();
-    picker = a.getByRole("dialog", { name: "选择群通话成员" });
+    picker = a.getByRole("dialog", { name: "选择群视频通话成员" });
     await picker.getByRole("checkbox", { name: "全选" }).check();
     await picker.getByRole("button", { name: /发起通话/ }).click();
     for (const page of [b, admin]) {
       await page
-        .getByRole("dialog", { name: "群语音通话邀请" })
-        .getByRole("button", { name: "加入通话" })
+        .getByRole("dialog", { name: "群视频通话邀请" })
+        .getByRole("button", { name: "视频接听" })
         .click();
     }
     await until(
@@ -662,8 +810,28 @@ async function until(fn, timeout = 6000) {
         (await mediaConnected(admin, 2)),
       30000,
     );
+    await until(
+      async () =>
+        (await videoReceived(a, "camera", 2)) &&
+        (await videoReceived(b, "camera", 2)) &&
+        (await videoReceived(admin, "camera", 2)),
+      25000,
+    );
+    const groupVideo = a.getByRole("dialog", { name: "群视频通话" });
+    await groupVideo.getByRole("button", { name: "共享屏幕" }).click();
+    await until(
+      async () =>
+        (await videoReceived(b, "screen", 1)) && (await videoReceived(admin, "screen", 1)),
+      20000,
+    );
+    await groupVideo.getByRole("button", { name: "停止共享" }).click();
+    await until(
+      async () =>
+        (await videoReceived(b, "screen", 0)) && (await videoReceived(admin, "screen", 0)),
+    );
+    console.log("PASS 三人双向摄像头、共享屏幕同时送达两位群成员");
     await b
-      .getByRole("dialog", { name: "群语音通话" })
+      .getByRole("dialog", { name: "群视频通话" })
       .getByRole("button", { name: /挂\s*断/ })
       .click();
     await until(async () => (await mediaConnected(a, 1)) && (await mediaConnected(admin, 1)));
@@ -676,16 +844,16 @@ async function until(fn, timeout = 6000) {
       25000,
     );
     await b
-      .getByRole("dialog", { name: "群语音通话" })
+      .getByRole("dialog", { name: "群视频通话" })
       .getByRole("button", { name: /挂\s*断/ })
       .click();
     await until(async () => (await mediaConnected(a, 1)) && (await mediaConnected(admin, 1)));
-    console.log("PASS 群语音退出后重新加入");
+    console.log("PASS 群视频退出后重新加入");
     await a
-      .getByRole("dialog", { name: "群语音通话" })
+      .getByRole("dialog", { name: "群视频通话" })
       .getByRole("button", { name: "最小化" })
       .click();
-    console.log("PASS 三人群语音真实双向 RTP，普通成员挂断后其余成员仍可通话");
+    console.log("PASS 三人群视频真实双向 RTP，普通成员挂断后其余成员仍可通话");
     // 群主从页面移除成员。被移除者即使知道旧会话、头像、图片地址也立刻失去权限。
     await a.getByRole("button", { name: /群聊设置/ }).click();
     await ownerDrawer
@@ -722,11 +890,11 @@ async function until(fn, timeout = 6000) {
     );
     await a.locator(".imVoiceFloating").click();
     await a
-      .getByRole("dialog", { name: "群语音通话" })
+      .getByRole("dialog", { name: "群视频通话" })
       .getByRole("button", { name: /挂\s*断/ })
       .click();
     await until(async () => !(await activeCall(a, groupId)));
-    console.log("PASS 被移除群成员的语音连接关闭");
+    console.log("PASS 被移除群成员的媒体连接关闭");
     group = await ok(a, groupPath);
     await ok(a, groupPath + "/owner", "PUT", { memberId: bid, revision: group.revision });
     assert.equal((await ok(b, groupPath)).ownerId, bid);

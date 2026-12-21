@@ -1,6 +1,6 @@
 import { Button, Input, Modal, Space, message } from "antd";
 import { MessageOutlined, UserAddOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { imChanged, IM_CHANGED, type Relation } from "./types";
@@ -22,6 +22,7 @@ export default function FriendActions({
   const [verification, setVerification] = useState("");
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const verificationCountId = useId();
   // 搜索结果自带关系信息；社区弹窗没有附带时单独查询，避免调整社区原有接口。
   useEffect(() => {
     if (initial) {
@@ -132,15 +133,21 @@ export default function FriendActions({
         confirmLoading={busy}
         onOk={() => mutate("/request", "POST", { message: verification })}
       >
-        <Input.TextArea
-          aria-label="好友验证消息"
-          rows={3}
-          maxLength={200}
-          showCount
-          value={verification}
-          onChange={(e) => setVerification(e.target.value)}
-          placeholder="填写验证消息（可选）"
-        />
+        {/* 字数提示独立占据一行，确保输入框、计数与 Modal 底部按钮在窄屏同样保留间距。 */}
+        <div className="imFriendRequestField">
+          <Input.TextArea
+            aria-label="好友验证消息"
+            aria-describedby={verificationCountId}
+            rows={3}
+            maxLength={200}
+            value={verification}
+            onChange={(e) => setVerification(e.target.value)}
+            placeholder="填写验证消息（可选）"
+          />
+          <span id={verificationCountId} className="imFriendRequestCount">
+            {verification.length} / 200
+          </span>
+        </div>
       </Modal>
     </>
   );
