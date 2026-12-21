@@ -39,6 +39,7 @@ services:
       MAIL_PORT: 1025
       SERVER_ADDRESS: 0.0.0.0
       DOCUMENT_STORAGE_ROOT: /app/data/documents
+      IM_STORAGE_ROOT: /app/data/im
       ALLOWED_ORIGINS: http://127.0.0.1:15174
     depends_on:
       mysql:
@@ -49,6 +50,7 @@ services:
         condition: service_started
     volumes:
       - document-data:/app/data/documents
+      - im-data:/app/data/im
   frontend:
     build: ../frontend
     ports:
@@ -59,3 +61,4 @@ volumes:
   mysql-data:
   redis-data:
   document-data:
+  im-data:

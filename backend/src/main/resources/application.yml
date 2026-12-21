@@ -65,6 +65,12 @@ app:
   gpu-maintenance-enabled: ${GPU_MAINTENANCE_ENABLED:true}
   community-maintenance-enabled: ${COMMUNITY_MAINTENANCE_ENABLED:true}
   community-storage-root: ${COMMUNITY_STORAGE_ROOT:../.data/community}
+  im-storage-root: ${IM_STORAGE_ROOT:../.data/im}
+  im-maintenance-enabled: ${IM_MAINTENANCE_ENABLED:true}
+  im-stun-url: ${IM_STUN_URL:stun:stun.l.google.com:19302}
+  im-turn-url: ${IM_TURN_URL:}
+  im-turn-username: ${IM_TURN_USERNAME:}
+  im-turn-credential: ${IM_TURN_CREDENTIAL:}
   ai-daily-task-limit: ${AI_DAILY_TASK_LIMIT:20}
   ai-timezone: ${AI_TIMEZONE:Asia/Shanghai}
   ai-global-concurrency: ${AI_GLOBAL_CONCURRENCY:4}

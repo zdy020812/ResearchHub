@@ -1,15 +1,12 @@
 package com.researchhub.community;
 
 import com.researchhub.common.ApiException;
+import com.researchhub.common.ImageNormalizer;
 import com.researchhub.user.User;
-import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.file.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import javax.imageio.*;
-import javax.imageio.stream.ImageInputStream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.*;
 import org.springframework.stereotype.Service;
@@ -25,9 +22,6 @@ public class CommunityImages {
 
   final CommunityService community;
   final Path root;
-  static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
-  // A bounded 2048px re-encoded PNG can be larger than its uploaded JPEG.
-  static final long MAX_NORMALIZED_BYTES = 20L * 1024 * 1024;
 
   /**
    * 构造器：由 Spring 注入下面声明的依赖与配置；保存引用，供本类的方法协作使用。
@@ -51,44 +45,7 @@ public class CommunityImages {
    * 处理 multipart 上传，校验文件并把业务记录与存储结果关联。
    */
   public Map<String, String> upload(User user, MultipartFile file) {
-    if (file == null || file.isEmpty() || file.getSize() > MAX_IMAGE_BYTES) throw invalid();
-    byte[] normalized;
-    try (ImageInputStream stream = ImageIO.createImageInputStream(file.getInputStream())) {
-      var readers = ImageIO.getImageReaders(stream);
-      if (!readers.hasNext()) throw invalid();
-      ImageReader reader = readers.next();
-      try {
-        reader.setInput(stream, true, true);
-        String format = reader.getFormatName().toLowerCase(Locale.ROOT);
-        if (!Set.of("jpeg", "jpg", "png").contains(format)) throw invalid();
-        int width = reader.getWidth(0),
-          height = reader.getHeight(0);
-        if (width < 1 || height < 1) throw invalid();
-        var param = reader.getDefaultReadParam();
-        int step = Math.max(1, (int) Math.ceil(Math.max(width, height) / 2048.0));
-        param.setSourceSubsampling(step, step, 0, 0);
-        BufferedImage image = reader.read(0, param);
-        int w = image.getWidth(),
-          h = image.getHeight();
-        var output = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = output.createGraphics();
-        try {
-          graphics.drawImage(image, 0, 0, null);
-        } finally {
-          graphics.dispose();
-        }
-        var bytes = new ByteArrayOutputStream();
-        ImageIO.write(output, "png", bytes);
-        normalized = bytes.toByteArray();
-        if (normalized.length > MAX_NORMALIZED_BYTES) throw invalid();
-      } finally {
-        reader.dispose();
-      }
-    } catch (ApiException e) {
-      throw e;
-    } catch (IOException | RuntimeException e) {
-      throw invalid();
-    }
+    byte[] normalized = ImageNormalizer.normalize(file, this::invalid);
     String id = UUID.randomUUID().toString();
     Path target = root.resolve(id + ".png");
     try {

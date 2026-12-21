@@ -30,6 +30,7 @@ import {
   Tag,
   Typography,
   Modal,
+  Badge,
 } from "antd";
 import {
   BookOutlined,
@@ -41,6 +42,7 @@ import {
   UserOutlined,
   ExperimentOutlined,
   MessageOutlined,
+  CommentOutlined,
   SettingOutlined,
   ThunderboltOutlined,
   ClockCircleOutlined,
@@ -51,6 +53,8 @@ import "./style.css";
 import Login from "./auth/Login";
 import UserAvatar from "./profile/UserAvatar";
 import AvatarEditor from "./profile/AvatarEditor";
+import useImNotifications from "./im/useImNotifications";
+import { VoiceCallProvider } from "./im/VoiceCalls";
 const Library = lazy(() => import("./library/Library"));
 const ResearchCenter = lazy(() => import("./research/ResearchCenter"));
 const Websites = lazy(() => import("./websites/Websites"));
@@ -60,6 +64,7 @@ const SystemSettings = lazy(() => import("./settings/SystemSettings"));
 const GpuOverview = lazy(() => import("./gpu/GpuOverview"));
 const Attendance = lazy(() => import("./attendance/Attendance"));
 const AttendanceAdministration = lazy(() => import("./attendance/AttendanceAdministration"));
+const MessageCenter = lazy(() => import("./im/MessageCenter"));
 const Community = lazy(() => import("./community/Community"));
 const CommunityAdministration = lazy(() => import("./community/CommunityAdministration"));
 const { Sider, Content, Header } = Layout;
@@ -70,6 +75,8 @@ const { Title, Text, Paragraph } = Typography;
 function App() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true);
+  // 登录后维持全局即时通讯连接，切换页面时仍能接收未读提醒。
+  const im = useImNotifications(user?.id);
   const nav = useNavigate();
   const location = useLocation();
   const [connectionError, setConnectionError] = useState(false);
@@ -105,7 +112,7 @@ function App() {
         extra={<Button onClick={refresh}>重新连接</Button>}
       />
     );
-  return (
+  const routes = (
     <Routes>
       <Route
         path="/login"
@@ -155,6 +162,26 @@ function App() {
                       label: <Link to="/websites">网页收藏</Link>,
                     },
                     {
+                      key: "/messages",
+                      icon: <CommentOutlined />,
+                      label: (
+                        <Link to="/messages">
+                          消息中心{" "}
+                          <Badge count={im.badge.unread + im.badge.requests} overflowCount={99} />
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: "/community",
+                      icon: <TeamOutlined />,
+                      label: <Link to="/community">经验社区</Link>,
+                    },
+                    {
+                      key: "/resources",
+                      icon: <ThunderboltOutlined />,
+                      label: <Link to="/resources">算力中心</Link>,
+                    },
+                    {
                       key: "/chat",
                       icon: <MessageOutlined />,
                       label: <Link to="/chat">AI 科研问答</Link>,
@@ -165,24 +192,14 @@ function App() {
                       label: <Link to="/research">实验与报告</Link>,
                     },
                     {
-                      key: "/resources",
-                      icon: <ThunderboltOutlined />,
-                      label: <Link to="/resources">算力中心</Link>,
-                    },
-                    {
-                      key: "/community",
-                      icon: <TeamOutlined />,
-                      label: <Link to="/community">经验社区</Link>,
+                      key: "/tasks",
+                      icon: <ExperimentOutlined />,
+                      label: <Link to="/tasks">任务中心</Link>,
                     },
                     {
                       key: "/attendance",
                       icon: <ClockCircleOutlined />,
                       label: <Link to="/attendance">我的打卡</Link>,
-                    },
-                    {
-                      key: "/tasks",
-                      icon: <ExperimentOutlined />,
-                      label: <Link to="/tasks">任务中心</Link>,
                     },
                     {
                       key: "/profile",
@@ -258,15 +275,19 @@ function App() {
                 </Header>
                 <nav className="mobileNav">
                   <Link to="/dashboard">工作台</Link>
+                  <Link to="/attendance">我的打卡</Link>
                   <Link to="/profile">个人信息</Link>
                   <Link to="/library">资料库</Link>
                   <Link to="/websites">网页收藏</Link>
+                  <Link to="/messages">
+                    消息中心{" "}
+                    <Badge count={im.badge.unread + im.badge.requests} overflowCount={99} />
+                  </Link>
+                  <Link to="/community">经验社区</Link>
+                  <Link to="/resources">算力中心</Link>
                   <Link to="/tasks">任务中心</Link>
                   <Link to="/chat">AI 问答</Link>
-                  <Link to="/resources">算力中心</Link>
                   <Link to="/research">实验与报告</Link>
-                  <Link to="/community">经验社区</Link>
-                  <Link to="/attendance">我的打卡</Link>
                   {user.role === "ADMIN" && (
                     <>
                       <Link to="/admin/tasks">任务运维</Link>
@@ -350,6 +371,14 @@ function App() {
                         ) : (
                           <Result status="403" title="无管理权限" />
                         )
+                      }
+                    />
+                    <Route
+                      path="messages"
+                      element={
+                        <Suspense fallback={<Spin />}>
+                          <MessageCenter key={user.id} user={user} connected={im.connected} />
+                        </Suspense>
                       }
                     />
                     <Route
@@ -475,6 +504,14 @@ function App() {
         }
       />
     </Routes>
+  );
+  // 通话组件包住登录后的路由树，切换页面时保持麦克风及媒体连接。
+  return user ? (
+    <VoiceCallProvider key={user.id} userId={user.id}>
+      {routes}
+    </VoiceCallProvider>
+  ) : (
+    routes
   );
 }
 /**

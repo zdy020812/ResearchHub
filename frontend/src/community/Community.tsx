@@ -43,6 +43,7 @@ import type { TextAreaRef } from "antd/es/input/TextArea";
 import CommunityImageEditor from "./CommunityImageEditor";
 import MarkdownContent from "./MarkdownContent";
 import CommunityPostPreview from "./CommunityPostPreview";
+import FriendActions from "../im/FriendActions";
 import { AttendanceMiniCard } from "../attendance/Attendance";
 import { beijing, type Comment, type Member, type Post, type PostPage } from "./types";
 const { Title, Text, Paragraph } = Typography;
@@ -1018,6 +1019,14 @@ export default function Community({ user }: { user: User }) {
                 >
                   {member.following ? "取消关注" : "关注作者"}
                 </Button>
+              )}
+              {/* 关注与好友关系分别管理，好友申请和私聊复用消息中心组件。 */}
+              {member.id !== user.id && (
+                <FriendActions
+                  key={member.id}
+                  peerId={member.id}
+                  onChat={() => setMember(undefined)}
+                />
               )}
               <Button
                 onClick={() => {

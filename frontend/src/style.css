@@ -2763,3 +2763,468 @@ a {
     max-height: none;
   }
 }
+
+/* 即时通讯：会话列表与消息区域独立滚动，输入区始终位于聊天窗口底部。 */
+.imLayout {
+  display: grid;
+  grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  height: max(540px, min(72vh, 820px));
+}
+.imSidebar,
+.imChat {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.imSidebar > .ant-card-body {
+  height: 100%;
+  padding: 12px;
+}
+.imSidebar .ant-tabs,
+.imSidebar .ant-tabs-content-holder {
+  height: 100%;
+  min-height: 0;
+}
+.imSidebar .ant-tabs-content-holder {
+  overflow-y: auto;
+}
+.imSidebar .ant-tabs-nav {
+  margin-bottom: 8px;
+}
+.imSidebar .ant-tabs-tab {
+  margin-left: 12px;
+}
+.imSidebar .ant-tabs-tab:first-child {
+  margin-left: 0;
+}
+.imConversationList {
+  display: grid;
+  gap: 4px;
+}
+.imConversation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.imConversation:hover,
+.imConversationSelected {
+  background: #eaf0f8;
+}
+.imConversationText,
+.imConversationRight,
+.imFriendInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.imConversationText,
+.imFriendInfo {
+  flex: 1;
+}
+.imConversationName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imConversationExcerpt {
+  color: #738198;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imConversationRight {
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.imFriendRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  border-bottom: 1px solid #edf0f3;
+  flex-wrap: wrap;
+}
+.imFriendInfo {
+  overflow-wrap: anywhere;
+}
+.imFriendRow > .ant-space {
+  margin-left: auto;
+}
+.imMemberResults {
+  max-height: 360px;
+  overflow-y: auto;
+  margin-top: 14px;
+}
+.imChatHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #ebeff4;
+}
+.imChatEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+}
+.imSearchLine {
+  display: flex;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #ebeff4;
+}
+.imHistory {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: #f6f8fb;
+}
+.imMessageRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  gap: 4px;
+}
+.imMessageMine {
+  align-items: flex-end;
+}
+.imMessageTime,
+.imMessageStatus {
+  font-size: 11px;
+  color: #7e8a9d;
+}
+.imBubble {
+  max-width: min(80%, 480px);
+  border: 1px solid #e8edf3;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.imMessageMine .imBubble {
+  background: #e2edfc;
+  border-color: #d6e4f8;
+}
+.imText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.imImage {
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.imShare,
+.imSourceChoice {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.imShare {
+  padding: 10px;
+  max-width: 100%;
+}
+.imSourceChoice {
+  margin-bottom: 8px;
+  padding: 12px;
+}
+.imComposer {
+  padding: 12px 20px;
+  border-top: 1px solid #e8edf3;
+}
+.imComposerTools {
+  margin-bottom: 8px;
+}
+.imSend {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.imMobileBack {
+  display: none;
+}
+
+/* 窄屏使用单栏切换，避免两栏挤压聊天正文。 */
+@media (max-width: 850px) {
+  .imLayout {
+    display: block;
+    height: max(480px, 70vh);
+  }
+  .imSidebar,
+  .imChat {
+    height: 100%;
+  }
+  .imLayout:not(.imHasChat) .imChat,
+  .imHasChat .imSidebar {
+    display: none;
+  }
+  .imMobileBack {
+    display: inline-flex;
+  }
+  .imChatHead,
+  .imComposer,
+  .imSearchLine,
+  .imHistory {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* 群资料抽屉与消息中心使用一致的卡片间距和成员头像。 */
+.imGroupSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.imGroupProfile {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.imGroupProfile h4 {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.imGroupRemark {
+  margin: 8px 0 0 !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.imGroupInvite {
+  display: grid;
+  gap: 10px;
+}
+.imGroupMembers {
+  display: grid;
+  gap: 4px;
+}
+.imGroupMember {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #edf0f3;
+}
+.imGroupMemberName {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* 全局语音通话：通话窗口可以最小化，音频元素独立于窗口显示。 */
+.imVoicePanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 4px 8px;
+  gap: 12px;
+  text-align: center;
+}
+.imVoicePanel h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.imVoiceActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.imVoiceParticipants {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  width: 100%;
+  text-align: left;
+  padding: 8px 0;
+}
+.imVoiceParticipant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: #f5f7fa;
+  padding: 8px;
+}
+.imVoiceParticipant > .ant-typography {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.imVoiceParticipant > .ant-tag {
+  flex-shrink: 0;
+}
+.imVoiceFloating {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1100;
+  box-shadow: 0 6px 20px #182e4c30;
+  max-width: calc(100vw - 48px);
+}
+.imVoiceAudio {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1101;
+}
+
+/* 独立通话浮窗不覆盖聊天页面，标题栏可用鼠标或触摸拖动。 */
+.imCallWindow {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1200;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid #e9edf2;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px #16274333;
+}
+.imCallWindow[hidden] {
+  display: none;
+}
+.imCallWindowHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 22px 10px;
+  background: #fff;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.imCallWindowHeader h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+.imCallWindowHeader > .anticon {
+  color: #8795a8;
+}
+.imCallWindowBody {
+  padding: 6px 24px 20px;
+}
+.imVoiceInvitee {
+  background: #f8f9fb;
+  color: #64748b;
+}
+.imVoiceSelect {
+  display: grid;
+  gap: 14px;
+}
+.imVoiceSelectLoading {
+  text-align: center;
+  padding: 28px;
+}
+.imVoiceSelectSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.imVoiceSelectList {
+  max-height: 320px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+}
+.imVoiceSelectRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid #edf0f4;
+  border-radius: 9px;
+  padding: 10px;
+  cursor: pointer;
+}
+.imVoiceSelectRowChecked {
+  border-color: #b8d0ef;
+  background: #f1f6ff;
+}
+.imVoiceSelectName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.imVoiceSelectRow .ant-tag {
+  margin-inline-end: 0;
+}
+.imMemberAvatarButton {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.imMemberAvatarButton:hover,
+.imMemberAvatarButton:focus-visible {
+  box-shadow: 0 0 0 3px #dbe9f9;
+  outline: none;
+}
+.imGroupSender {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  margin-right: 3px;
+}
+.imMemberProfile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0 8px;
+}
+.imMemberProfile h4 {
+  margin: 0;
+}
+
+/* 语音通话记录由服务端生成，在原聊天气泡内区分通话时长与未接状态。 */
+.imCallRecord {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: #375e92;
+}
+.imCallRecordMissed {
+  color: #c94b4b;
+}
