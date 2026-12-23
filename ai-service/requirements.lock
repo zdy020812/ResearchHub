@@ -156,3 +156,6 @@ websockets==17.4
 wrapt==2.5.2
 xlsxwriter==3.3.5
 yarl==1.25.1
+av==16.1.0
+ctranslate2==4.9.4
+faster-whisper==1.2.1

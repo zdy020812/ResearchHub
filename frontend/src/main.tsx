@@ -168,6 +168,15 @@ function App() {
                         <Link to="/messages">
                           消息中心{" "}
                           <Badge count={im.badge.unread + im.badge.requests} overflowCount={99} />
+                          {!!im.badge.mentions && (
+                            <span
+                              className="imNavMention"
+                              aria-label="有群成员@我"
+                              title="有群成员@我"
+                            >
+                              @
+                            </span>
+                          )}
                         </Link>
                       ),
                     },
@@ -282,6 +291,11 @@ function App() {
                   <Link to="/messages">
                     消息中心{" "}
                     <Badge count={im.badge.unread + im.badge.requests} overflowCount={99} />
+                    {!!im.badge.mentions && (
+                      <span className="imNavMention" aria-label="有群成员@我" title="有群成员@我">
+                        @
+                      </span>
+                    )}
                   </Link>
                   <Link to="/community">经验社区</Link>
                   <Link to="/resources">算力中心</Link>

@@ -576,6 +576,9 @@ async function until(fn, timeout = 6000) {
     await edit.getByLabel("编辑群备注").fill("共享复现实验与论文阅读");
     await edit.getByRole("button", { name: /保\s*存/ }).click();
     await until(async () => (await ok(a, groupPath)).name === "视觉研究讨论群 " + suffix);
+    // 等待前端接收新群资料修订号后再上传头像，避免测试直接给文件框赋值绕开保存中的按钮。
+    await edit.waitFor({ state: "hidden" });
+    await ownerDrawer.getByRole("heading", { name: "视觉研究讨论群 " + suffix }).waitFor();
     await ownerDrawer
       .getByLabel("群头像文件")
       .setInputFiles({ name: "group.png", mimeType: "image/png", buffer: png });
@@ -644,6 +647,555 @@ async function until(fn, timeout = 6000) {
       .getByText("三人群聊实时消息", { exact: true })
       .waitFor({ timeout: 5000 });
     assert.equal((await ok(admin, groupChat + "/messages")).length, 1);
+
+    // 群聊 @ 选择指定成员，免打扰仍提醒，其他群成员只收到普通消息。
+    await ok(b, groupChat + "/preferences", "PUT", { muted: true });
+    await b.goto(base + "/dashboard");
+    const mentionEditor = a.getByLabel("消息正文");
+    const bobName = "IM bob " + suffix;
+    await mentionEditor.fill("请 @");
+    const mentionPicker = a.getByRole("listbox", { name: "选择群成员" });
+    await mentionPicker.getByRole("option", { name: new RegExp(bobName) }).click();
+    assert.equal(await mentionEditor.inputValue(), "请 @" + bobName + " ");
+    await until(async () =>
+      mentionEditor.evaluate((element) => element.selectionStart === element.value.length),
+    );
+    await a.keyboard.insertText("确认实验结果");
+    const expectedMentionText = "请 @" + bobName + " 确认实验结果";
+    assert.equal(await mentionEditor.inputValue(), expectedMentionText);
+    await mentionEditor.press("Enter");
+    const mentionToast = b
+      .locator(".imMentionNotification")
+      .getByText("IM alice " + suffix + " @了你", { exact: true });
+    await mentionToast.waitFor();
+    await b.locator(".imNavMention:visible").first().waitFor();
+    const mentionMessage = (await ok(admin, groupChat + "/messages")).find(
+      (m) => m.text === expectedMentionText,
+    );
+    assert(mentionMessage, "未找到完整的提及文字");
+    assert.deepEqual(mentionMessage.mentions, [{ userId: bid, start: 2, end: 3 + bobName.length }]);
+    const mentionBadge = await ok(b, "/im/badge");
+    assert.equal(mentionBadge.mentions, 1);
+    assert(mentionBadge.unread >= 1);
+    assert.equal((await ok(admin, "/im/badge")).mentions, 0);
+    assert.equal(await admin.locator(".imMentionNotification").count(), 0);
+    await mentionToast.click();
+    await b.waitForURL("**/messages?group=" + groupId);
+    await b
+      .locator(".imMentionMe")
+      .getByText("@" + bobName, { exact: true })
+      .waitFor();
+    await until(async () => (await ok(b, "/im/badge")).mentions === 0);
+
+    // 连续提及多位成员，使用键盘选择，取消修改过的提及可避免错误提醒。
+    await b.goto(base + "/dashboard");
+    await admin.goto(base + "/dashboard");
+    await mentionEditor.fill("@bob");
+    await mentionPicker.getByRole("option", { name: new RegExp(bobName) }).waitFor();
+    await mentionEditor.press("Enter");
+    await mentionEditor.pressSequentially("@admin");
+    const adminName = "IM admin " + suffix;
+    await mentionPicker.getByRole("option", { name: new RegExp(adminName) }).waitFor();
+    await mentionEditor.press("Enter");
+    await a.keyboard.insertText("一起确认");
+    const multiText = await mentionEditor.inputValue();
+    await mentionEditor.press("Enter");
+    await until(
+      async () =>
+        (await ok(b, "/im/badge")).mentions === 1 && (await ok(admin, "/im/badge")).mentions === 1,
+    );
+    const multiMention = (await ok(a, groupChat + "/messages")).find((m) => m.text === multiText);
+    assert.deepEqual(
+      multiMention.mentions.map((item) => item.userId),
+      [bid, adminId],
+    );
+    await ok(a, groupChat + "/messages/" + multiMention.id + "/recall", "POST");
+    await until(
+      async () =>
+        (await ok(b, "/im/badge")).mentions === 0 && (await ok(admin, "/im/badge")).mentions === 0,
+    );
+    const recoveredMention = await ok(a, groupChat + "/messages/" + multiMention.id + "/reedit");
+    assert.deepEqual(recoveredMention.mentions, multiMention.mentions);
+    const ownMultiRecall = a.locator(".imRecallRow").getByRole("button", { name: "重新编辑" });
+    await ownMultiRecall.click();
+    await until(async () => (await mentionEditor.inputValue()) === multiText);
+    await mentionEditor.fill("取消提及的普通消息");
+    await mentionEditor.press("Enter");
+    await until(async () =>
+      (await ok(b, groupChat + "/messages")).some((m) => m.text === "取消提及的普通消息"),
+    );
+    assert.equal((await ok(b, "/im/badge")).mentions, 0);
+    assert.equal((await ok(admin, "/im/badge")).mentions, 0);
+
+    // 非成员、私聊和伪造昵称均不能建立提及，重复请求只产生一条提醒。
+    const invalidMention = {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "@" + bobName,
+      mentions: [{ userId: 9999999999, start: 0, end: bobName.length + 1 }],
+    };
+    assert.equal((await api(a, groupChat + "/messages", "POST", invalidMention)).status(), 409);
+    const validMention = {
+      ...invalidMention,
+      clientKey: crypto.randomUUID(),
+      mentions: [{ userId: bid, start: 0, end: bobName.length + 1 }],
+    };
+    assert.equal((await api(a, path + "/messages", "POST", validMention)).status(), 400);
+    assert.equal(
+      (
+        await api(a, groupChat + "/messages", "POST", {
+          ...validMention,
+          mentions: [{ ...validMention.mentions[0], userId: adminId }],
+        })
+      ).status(),
+      409,
+    );
+    const firstMention = await ok(a, groupChat + "/messages", "POST", validMention);
+    const duplicateMention = await ok(a, groupChat + "/messages", "POST", validMention);
+    assert.equal(firstMention.id, duplicateMention.id);
+    assert.equal((await ok(b, "/im/badge")).mentions, 1);
+    await ok(b, groupChat + "/delete-messages", "POST", { messageIds: [firstMention.id] });
+    assert.equal((await ok(b, "/im/badge")).mentions, 0);
+    await ok(b, groupChat + "/preferences", "PUT", { muted: false });
+    await b.goto(base + "/messages?group=" + groupId);
+    await admin.goto(base + "/messages?group=" + groupId);
+    // 等待最后一条发送确认与自动滚动完成，再继续操作前面的历史消息。
+    await a
+      .locator(".imMessageRow")
+      .filter({
+        has: a.getByRole("button", { name: "消息操作 " + firstMention.seq, exact: true }),
+      })
+      .locator(".imBubble")
+      .getByText(firstMention.text, { exact: true })
+      .waitFor();
+    console.log(
+      "PASS 群成员选择、指定与多人提及、全局实时提醒、免打扰、已读与撤回、重新编辑及成员权限",
+    );
+
+    // 右键消息操作：复制、指定引用、逐条多选转发与个人删除。
+    await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const groupText = a.locator(".imMessageRow").filter({ hasText: "三人群聊实时消息" });
+    await groupText.getByRole("button", { name: /消息操作/ }).click();
+    await a.getByRole("menuitem", { name: /复制/ }).click();
+    await until(
+      async () => (await a.evaluate(() => navigator.clipboard.readText())) === "三人群聊实时消息",
+    );
+    await a.getByRole("menuitem", { name: /复制/ }).waitFor({ state: "hidden" });
+    const preJoin = (await ok(a, groupChat + "/messages")).find(
+      (m) => m.text === "入群前的历史消息",
+    );
+    await a
+      .locator(".imMessageRow")
+      .filter({ hasText: "入群前的历史消息" })
+      .getByRole("button", { name: /消息操作/ })
+      .click();
+    await a.getByRole("menuitem", { name: /引用/ }).click();
+    await a.getByRole("menuitem", { name: /引用/ }).waitFor({ state: "hidden" });
+    assert(await a.locator(".imQuoteDraft").isVisible());
+    await a.getByLabel("消息正文").fill("回复之前的讨论");
+    await a.getByRole("button", { name: /发\s*送/ }).click();
+    await until(async () =>
+      (await ok(b, groupChat + "/messages")).some(
+        (m) =>
+          m.text === "回复之前的讨论" &&
+          m.quote?.id === preJoin.id &&
+          m.quote.text === "入群前的历史消息",
+      ),
+    );
+    const restrictedQuote = (await ok(admin, groupChat + "/messages")).find(
+      (m) => m.text === "回复之前的讨论",
+    );
+    assert.equal(restrictedQuote.quote.unavailable, true);
+    assert.equal(restrictedQuote.quote.text, undefined);
+    assert.equal(
+      (
+        await api(admin, groupChat + "/messages", "POST", {
+          clientKey: crypto.randomUUID(),
+          kind: "TEXT",
+          body: "越权引用",
+          quoteId: preJoin.id,
+        })
+      ).status(),
+      404,
+    );
+    console.log("PASS 复制文字、群聊引用及入群前历史权限");
+
+    // 私聊转发到群聊：按原序号生成新的文字与图片消息，原图片链接仍不向群成员开放。
+    await a.goto(base + "/messages?peer=" + bid);
+    const originalText = (await ok(a, path + "/messages")).find(
+      (m) => m.text === "实验数据已经准备好了",
+    );
+    const textRow = a.locator(".imMessageRow").filter({ hasText: "实验数据已经准备好了" });
+    await a.setViewportSize({ width: 390, height: 844 });
+    await textRow.getByRole("button", { name: /消息操作/ }).click();
+    await a.getByRole("menuitem", { name: /多选/ }).click();
+    await a.getByRole("menuitem", { name: /多选/ }).waitFor({ state: "hidden" });
+    assert(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await a.setViewportSize({ width: 1440, height: 1000 });
+    const imageRow = a.locator(".imMessageRow").filter({ has: a.locator(".imBubble img") });
+    await imageRow.getByRole("checkbox").check();
+    await a.locator(".imSelectionBar").getByRole("button", { name: "逐条转发" }).click();
+    const forward = a.getByRole("dialog", { name: "转发消息" });
+    await forward.getByRole("radio", { name: new RegExp("视觉研究讨论群 " + suffix) }).check();
+    await forward.getByRole("button", { name: /转发/ }).click();
+    await until(
+      async () =>
+        (await ok(admin, groupChat + "/messages")).filter((m) => m.forwarded).length === 2,
+    );
+    const forwarded = (await ok(admin, groupChat + "/messages")).filter((m) => m.forwarded);
+    assert.equal(forwarded[0].text, originalText.text);
+    assert.equal(forwarded[1].kind, "IMAGE");
+    assert.notEqual(forwarded[1].id, image.id);
+    assert.equal((await api(admin, forwarded[1].imageUrl.replace("/api", ""))).status(), 200);
+    assert.equal((await api(admin, image.imageUrl.replace("/api", ""))).status(), 404);
+    assert.equal(
+      (
+        await api(admin, path + "/forward", "POST", {
+          targetConversationId: groupId,
+          messageIds: [image.id],
+          clientKey: crypto.randomUUID(),
+        })
+      ).status(),
+      404,
+    );
+    console.log("PASS 多选逐条转发、图片接收权限、原消息独立");
+
+    // 合并转发保存一条独立卡片，收方按原发送顺序查看完整记录及图片。
+    await forward.waitFor({ state: "hidden" });
+    await textRow.locator(".imBubble").click({ button: "right" });
+    await a.getByRole("menuitem", { name: /多选/ }).click();
+    await a.getByRole("menuitem", { name: /多选/ }).waitFor({ state: "hidden" });
+    await imageRow.getByRole("checkbox").check();
+    await a.locator(".imSelectionBar").getByRole("button", { name: "合并转发" }).click();
+    const mergeDialog = a.getByRole("dialog", { name: "合并转发" });
+    await mergeDialog.getByRole("radio", { name: new RegExp("视觉研究讨论群 " + suffix) }).check();
+    await mergeDialog.getByRole("button", { name: "合并转发" }).click();
+    await mergeDialog.waitFor({ state: "hidden" });
+    await until(
+      async () =>
+        (await ok(admin, groupChat + "/messages")).filter((m) => m.kind === "MERGED").length === 1,
+    );
+    const merged = (await ok(admin, groupChat + "/messages")).find((m) => m.kind === "MERGED");
+    assert.equal(merged.merged.count, 2);
+    assert.equal(merged.merged.preview[0].text, originalText.text);
+    // 合并卡片创建后修改成员头像，接收者打开记录必须使用当前头像。
+    const updatedAvatar = await ok(a, "/me/avatar", "POST", undefined, {
+      file: { name: "avatar.png", mimeType: "image/png", buffer: png },
+    });
+    assert(updatedAvatar.avatar);
+    await admin.setViewportSize({ width: 390, height: 844 });
+    await admin.getByRole("button", { name: "查看聊天记录" }).click();
+    const recordDialog = admin.getByRole("dialog", { name: "聊天记录" });
+    await recordDialog.locator(".imMergedDetailRow").first().waitFor();
+    assert.equal(await recordDialog.locator(".imMergedDetailRow").count(), 2);
+    await recordDialog.getByText(originalText.text, { exact: true }).waitFor();
+    await recordDialog.locator(".imMergedImage").waitFor();
+    assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const recordPath = "/im/merged-messages/" + merged.id;
+    const details = await ok(admin, recordPath);
+    assert.deepEqual(
+      details.map((item) => item.kind),
+      ["TEXT", "IMAGE"],
+    );
+    assert.equal(details[0].senderName, "IM alice " + suffix);
+    assert.equal(details[0].senderAvatar, updatedAvatar.avatar);
+    await recordDialog.locator(".imMergedDetailRow").first().locator(".ant-avatar img").waitFor();
+    assert.equal(
+      await recordDialog
+        .locator(".imMergedDetailRow")
+        .first()
+        .locator(".ant-avatar img")
+        .getAttribute("src"),
+      updatedAvatar.avatar,
+    );
+    assert(details.every((item) => item.sentAt));
+    assert.equal((await api(admin, details[1].imageUrl.replace("/api", ""))).status(), 200);
+    assert.equal((await api(admin, image.imageUrl.replace("/api", ""))).status(), 404);
+    await recordDialog.locator(".ant-modal-close").click();
+    await admin.setViewportSize({ width: 1440, height: 1000 });
+
+    // 再次转发聊天记录仍为一张卡片，目标会话以外的成员无法直接读详情和图片。
+    const adminDirect = (await ok(admin, "/im/friends/" + bid)).conversationId;
+    const resend = {
+      targetConversationId: adminDirect,
+      messageIds: [merged.id],
+      clientKey: crypto.randomUUID(),
+    };
+    const [copiedRecord] = await ok(admin, groupChat + "/forward", "POST", resend);
+    const [sameRecord] = await ok(admin, groupChat + "/forward", "POST", resend);
+    assert.equal(copiedRecord.id, sameRecord.id);
+    assert.equal(copiedRecord.kind, "MERGED");
+    const copiedPath = "/im/merged-messages/" + copiedRecord.id;
+    assert.equal((await api(a, copiedPath)).status(), 404);
+    const copiedDetail = await ok(b, copiedPath);
+    assert.equal((await api(a, copiedDetail[1].imageUrl.replace("/api", ""))).status(), 404);
+    assert.equal((await api(b, copiedDetail[1].imageUrl.replace("/api", ""))).status(), 200);
+
+    // 再次合并已有卡片时展开内部记录并保持顺序，重试仍生成同一条消息。
+    const newText = await ok(admin, "/im/conversations/" + adminDirect + "/messages", "POST", {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "合并记录补充",
+    });
+    const flatten = {
+      targetConversationId: groupId,
+      messageIds: [newText.id, copiedRecord.id],
+      clientKey: crypto.randomUUID(),
+      merge: true,
+    };
+    const [flattened] = await ok(
+      admin,
+      "/im/conversations/" + adminDirect + "/forward",
+      "POST",
+      flatten,
+    );
+    const [retried] = await ok(
+      admin,
+      "/im/conversations/" + adminDirect + "/forward",
+      "POST",
+      flatten,
+    );
+    assert.equal(flattened.id, retried.id);
+    const flattenedItems = await ok(a, "/im/merged-messages/" + flattened.id);
+    assert.deepEqual(
+      flattenedItems.map((item) => item.kind),
+      ["TEXT", "IMAGE", "TEXT"],
+    );
+    assert.equal(flattenedItems[2].text, "合并记录补充");
+    assert.equal(flattenedItems[0].senderAvatar, updatedAvatar.avatar);
+    await ok(a, groupChat + "/delete-messages", "POST", { messageIds: [merged.id] });
+    assert.equal((await api(a, recordPath)).status(), 404);
+    assert.equal((await api(a, details[1].imageUrl.replace("/api", ""))).status(), 404);
+    assert.equal((await api(admin, recordPath)).status(), 200);
+    console.log("PASS 合并转发卡片、移动端详情、再次转发、幂等、展开合并及目标会话附件授权");
+
+    // 群聊的撤回提示实时出现在所有成员的聊天中，引用与搜索同时失效。
+    const recallText = await ok(a, groupChat + "/messages", "POST", {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "需要撤回的群聊消息",
+    });
+    const recallPath = groupChat + "/messages/" + recallText.id + "/recall";
+    const reeditPath = groupChat + "/messages/" + recallText.id + "/reedit";
+    assert.equal((await api(a, reeditPath)).status(), 404);
+    const quotedRecall = await ok(b, groupChat + "/messages", "POST", {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "引用待撤回的消息",
+      quoteId: recallText.id,
+    });
+    assert.equal((await api(b, recallPath, "POST")).status(), 404);
+    await a.goto(base + "/messages?group=" + groupId);
+    await b.goto(base + "/messages?group=" + groupId);
+    const recallRow = a
+      .locator(".imMessageRow")
+      .filter({ has: a.getByText(recallText.text, { exact: true }) });
+    await recallRow.locator(".imBubble").click({ button: "right" });
+    await a.getByRole("menuitem", { name: "撤回" }).click();
+    await a
+      .locator(".imRecallRow")
+      .filter({
+        has: a.getByRole("button", { name: "消息操作 " + recallText.seq, exact: true }),
+      })
+      .locator(".imRecallNotice")
+      .getByText("你撤回了一条消息", { exact: true })
+      .waitFor();
+    for (const page of [b, admin]) {
+      await page
+        .locator(".imRecallRow")
+        .filter({
+          has: page.getByRole("button", { name: "消息操作 " + recallText.seq, exact: true }),
+        })
+        .locator(".imRecallNotice")
+        .getByText("IM alice " + suffix + " 撤回了一条消息", { exact: true })
+        .waitFor();
+      const rows = await ok(page, groupChat + "/messages");
+      const withdrawn = rows.find((m) => m.id === recallText.id);
+      assert.equal(withdrawn.recalled, true);
+      assert.equal(withdrawn.text, undefined);
+      assert.equal(rows.find((m) => m.id === quotedRecall.id).quote.unavailable, true);
+      assert.deepEqual(
+        await ok(page, groupChat + "/messages?search=" + encodeURIComponent(recallText.text)),
+        [],
+      );
+    }
+    assert.equal((await ok(a, recallPath, "POST")).recalled, true);
+    assert.equal(
+      (
+        await api(b, groupChat + "/forward", "POST", {
+          targetConversationId: adminDirect,
+          messageIds: [recallText.id],
+          clientKey: crypto.randomUUID(),
+        })
+      ).status(),
+      409,
+    );
+    await b.locator(".imMessageQuote").getByText("原消息已不可用").first().waitFor();
+
+    // 仅发送者可以重新读取已撤回文字，普通消息接口仍然只返回撤回提示。
+    const ownRecovered = await api(a, reeditPath);
+    assert.equal(ownRecovered.status(), 200);
+    assert(ownRecovered.headers()["cache-control"].includes("no-store"));
+    assert.deepEqual(await ownRecovered.json(), { text: recallText.text });
+    for (const page of [b, admin]) {
+      assert.equal((await api(page, reeditPath)).status(), 404);
+      assert.equal(await page.getByRole("button", { name: "重新编辑" }).count(), 0);
+    }
+    assert.equal((await api(a, path + "/messages/" + recallText.id + "/reedit")).status(), 404);
+    const groupEdit = a
+      .locator(".imRecallRow")
+      .filter({
+        has: a.getByRole("button", { name: "消息操作 " + recallText.seq, exact: true }),
+      })
+      .getByRole("button", { name: "重新编辑" });
+    const editor = a.getByLabel("消息正文");
+    await groupEdit.click();
+    await until(async () => (await editor.inputValue()) === recallText.text);
+    await until(async () => editor.evaluate((element) => document.activeElement === element));
+    // 已有其他未发送内容时先确认；取消仍保留用户原先输入的文字。
+    await editor.fill("暂未发送的其他草稿");
+    await groupEdit.click();
+    const replaceDraft = a.getByRole("dialog").filter({ hasText: "替换当前草稿？" });
+    await replaceDraft.getByRole("button", { name: /取\s*消/ }).click();
+    await replaceDraft.waitFor({ state: "hidden" });
+    assert.equal(await editor.inputValue(), "暂未发送的其他草稿");
+    await groupEdit.click();
+    await replaceDraft.getByRole("button", { name: /替\s*换/ }).click();
+    await replaceDraft.waitFor({ state: "hidden" });
+    await until(async () => (await editor.inputValue()) === recallText.text);
+    await until(async () => editor.evaluate((element) => document.activeElement === element));
+    await editor.fill("修改后重新发送的群聊文字");
+    await editor.press("Enter");
+    await b.locator(".imBubble").getByText("修改后重新发送的群聊文字", { exact: true }).waitFor();
+    const groupAfterEdit = await ok(b, groupChat + "/messages");
+    assert(groupAfterEdit.find((m) => m.id === recallText.id).recalled);
+    assert.notEqual(
+      groupAfterEdit.find((m) => m.text === "修改后重新发送的群聊文字").id,
+      recallText.id,
+    );
+    // 刷新页面仍可重新编辑此前撤回的本人文字。
+    await a.reload();
+    await groupEdit.click();
+    await until(async () => (await editor.inputValue()) === recallText.text);
+    await editor.fill("");
+
+    // 私聊图片撤回后，接收者无法通过原始附件地址再次读取。
+    const recallImage = await ok(a, path + "/images", "POST", undefined, {
+      clientKey: crypto.randomUUID(),
+      file: { name: "recall.png", mimeType: "image/png", buffer: png },
+    });
+    await ok(a, path + "/messages/" + recallImage.id + "/recall", "POST");
+    assert.equal((await api(b, recallImage.imageUrl.replace("/api", ""))).status(), 404);
+    assert.equal(
+      (await ok(b, path + "/messages")).find((m) => m.id === recallImage.id).recalled,
+      true,
+    );
+    assert.equal((await api(a, path + "/messages/" + recallImage.id + "/reedit")).status(), 404);
+    // 私聊也使用相同的文字恢复入口，接收者始终无权读取撤回的文字。
+    const privateRecall = await ok(a, path + "/messages", "POST", {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "私聊文字撤回测试",
+    });
+    const privateReeditPath = path + "/messages/" + privateRecall.id + "/reedit";
+    await ok(a, path + "/messages/" + privateRecall.id + "/recall", "POST");
+    assert.equal((await api(b, privateReeditPath)).status(), 404);
+    // 聊天记录卡片本身也能整体撤回，详情与其图片接口同步失效。
+    await ok(
+      admin,
+      "/im/conversations/" + adminDirect + "/messages/" + copiedRecord.id + "/recall",
+      "POST",
+    );
+    assert.equal((await api(b, copiedPath)).status(), 404);
+    assert.equal((await api(b, copiedDetail[1].imageUrl.replace("/api", ""))).status(), 404);
+    // 通过隔离测试命名空间调整一条消息的发送时间，验证服务端严格执行120秒限制。
+    const aged = await ok(a, path + "/messages", "POST", {
+      clientKey: crypto.randomUUID(),
+      kind: "TEXT",
+      body: "发送超过两分钟的消息",
+    });
+    assert(/^[a-f0-9]+$/.test(suffix) && Number.isSafeInteger(aged.id));
+    require("node:child_process").execFileSync(
+      process.env.MYSQL_CLI || "/usr/local/mysql/bin/mysql",
+      [
+        "-h",
+        process.env.MYSQL_HOST,
+        "-P",
+        process.env.MYSQL_PORT,
+        "-u",
+        process.env.MYSQL_USERNAME,
+        "-N",
+        "researchhub",
+        "-e",
+        "UPDATE im_message msg JOIN im_conversation c ON c.id=msg.conversation_id " +
+          "SET msg.created_at=UTC_TIMESTAMP(6)-INTERVAL 121 SECOND WHERE c.namespace='researchhub:test:im:" +
+          suffix +
+          ":' AND msg.id=" +
+          aged.id,
+      ],
+      { env: { ...process.env, MYSQL_PWD: process.env.MYSQL_PASSWORD }, stdio: "pipe" },
+    );
+    assert.equal((await api(a, path + "/messages/" + aged.id + "/recall", "POST")).status(), 409);
+    await a.goto(base + "/messages?peer=" + bid);
+    const privateEdit = a.getByRole("button", { name: "重新编辑" });
+    await privateEdit.click();
+    assert.equal(await privateEdit.count(), 1);
+    await until(async () => (await editor.inputValue()) === privateRecall.text);
+    await editor.fill("私聊修改后重新发送");
+    await editor.press("Enter");
+    await until(async () =>
+      (await ok(b, path + "/messages")).some((m) => m.text === "私聊修改后重新发送"),
+    );
+    assert((await ok(b, path + "/messages")).find((m) => m.id === privateRecall.id).recalled);
+    await ok(a, path + "/delete-messages", "POST", { messageIds: [privateRecall.id] });
+    assert.equal((await api(a, privateReeditPath)).status(), 404);
+    console.log("PASS 私聊与群聊重新编辑、撤回提示保留、草稿确认、刷新后恢复及原文字隐私权限");
+    const expiredRow = a.locator(".imMessageRow").filter({ hasText: aged.text });
+    await expiredRow.getByRole("button", { name: /消息操作/ }).click();
+    await a.getByRole("menuitem", { name: /复制/ }).waitFor();
+    assert.equal(await a.getByRole("menuitem", { name: "撤回" }).count(), 0);
+    await a.keyboard.press("Escape");
+    await a.getByRole("menuitem", { name: /复制/ }).waitFor({ state: "hidden" });
+    console.log(
+      "PASS 当前头像、群聊实时撤回、私聊图片撤回、合并卡片撤回、引用与搜索失效及两分钟限制",
+    );
+
+    const secondDevice = await login("alice");
+    await secondDevice.goto(base + "/messages?peer=" + bid);
+    await secondDevice.locator(".imBubble").getByText(originalText.text, { exact: true }).waitFor();
+    await textRow.getByRole("button", { name: /消息操作/ }).click();
+    await a.getByRole("menuitem", { name: /多选/ }).click();
+    await a.getByRole("menuitem", { name: /多选/ }).waitFor({ state: "hidden" });
+    await imageRow.getByRole("checkbox").check();
+    await a
+      .locator(".imSelectionBar")
+      .getByRole("button", { name: /删\s*除/ })
+      .click();
+    await a
+      .locator(".ant-modal-confirm")
+      .getByRole("button", { name: /删\s*除/ })
+      .click();
+    await textRow.waitFor({ state: "hidden" });
+    await secondDevice
+      .locator(".imBubble")
+      .getByText(originalText.text, { exact: true })
+      .waitFor({ state: "hidden" });
+    assert(
+      !(await ok(a, path + "/messages")).some((m) => m.id === originalText.id || m.id === image.id),
+    );
+    assert((await ok(b, path + "/messages")).some((m) => m.id === originalText.id));
+    assert.equal((await api(a, image.imageUrl.replace("/api", ""))).status(), 404);
+    assert.equal((await api(b, image.imageUrl.replace("/api", ""))).status(), 200);
+    assert.equal((await api(admin, forwarded[1].imageUrl.replace("/api", ""))).status(), 200);
+    assert.equal((await api(admin, details[1].imageUrl.replace("/api", ""))).status(), 200);
+    assert.equal(
+      (await ok(a, path + "/messages?search=" + encodeURIComponent(originalText.text))).length,
+      0,
+    );
+    await secondDevice.context().close();
+    await a.goto(base + "/messages?group=" + groupId);
+    console.log("PASS 批量个人删除、同账号多设备同步、搜索与附件权限");
+
     // 群成员列表中未加好友的头像复用已有好友申请流程。
     await a.getByRole("button", { name: /群聊设置/ }).click();
     await ownerDrawer

@@ -1,0 +1,30 @@
+# 复制到 .turn/turnserver.conf（权限 600），修改 IP 和凭据，再启用 media profile。
+# 默认仅回环监听，正式使用改为服务器获准开放的内网/公网接口。
+listening-ip=127.0.0.1
+relay-ip=127.0.0.1
+listening-port=3478
+min-port=49160
+max-port=49200
+realm=researchhub
+lt-cred-mech
+fingerprint
+user=researchhub:REPLACE_WITH_A_LONG_RANDOM_PASSWORD
+userdb=/tmp/turn-users.sqlite
+pidfile=/tmp/turnserver.pid
+no-cli
+no-tls
+no-dtls
+no-multicast-peers
+no-tcp-relay
+user-quota=12
+total-quota=100
+# 公网 TURN 不应成为访问数据库/内网服务的代理。
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+# NAT 后部署时填写真实外部 IP 与网卡内网 IP：
+# external-ip=公网IP/内网IP

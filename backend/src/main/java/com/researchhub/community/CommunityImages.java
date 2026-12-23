@@ -77,13 +77,26 @@ public class CommunityImages {
   public Resource content(User user, String id) {
     if (!id.matches("[a-f0-9-]{36}")) throw community.missing();
     var rows = community.db.queryForList(
-      "SELECT owner_id,post_id FROM community_image WHERE namespace=? AND id=?",
+      "SELECT owner_id,post_id,comment_id FROM community_image WHERE namespace=? AND id=?",
       community.ns,
       id
     );
     if (rows.isEmpty()) throw community.missing();
     var image = rows.get(0);
-    if (image.get("post_id") == null) {
+    if (image.get("comment_id") != null) {
+      // 评论图片继承评论作者和公开笔记的可见权限，删除/撤回后旧图片链接也会失效。
+      var comments = community.db.queryForList(
+        "SELECT c.post_id FROM community_comment c JOIN app_user u ON u.id=c.author_id AND u.status=1 WHERE c.namespace=? AND c.id=? AND c.deleted=FALSE",
+        community.ns,
+        image.get("comment_id")
+      );
+      if (
+        comments.isEmpty() ||
+        !community.publicRow(
+          community.readable(user, ((Number) comments.get(0).get("post_id")).longValue())
+        )
+      ) throw community.missing();
+    } else if (image.get("post_id") == null) {
       if (((Number) image.get("owner_id")).longValue() != user.id) throw community.missing();
     } else community.readable(user, ((Number) image.get("post_id")).longValue());
     Path path = root.resolve(id + ".png");
@@ -95,18 +108,26 @@ public class CommunityImages {
    * 清理失效/孤立的数据或文件；按当前状态再次检查，允许后台重复尝试。
    */
   public void cleanup() {
+    // 未使用的上传保留一天供重试；已删除评论及其父笔记的附件可以回收。
+    // 撤回或临时下架不属于删除，仍保留其图片以支持恢复公开。
+    String removable =
+      "((i.post_id IS NULL AND i.comment_id IS NULL AND i.created_at<?) OR " +
+      "(i.comment_id IS NOT NULL AND EXISTS (SELECT 1 FROM community_comment c JOIN community_post p ON p.id=c.post_id AND p.namespace=c.namespace WHERE c.id=i.comment_id AND c.namespace=i.namespace AND (c.deleted=TRUE OR p.deleted=TRUE))))";
+    var cutoff = java.sql.Timestamp.from(community.clock.now().minus(1, ChronoUnit.DAYS));
     for (var row : community.db.queryForList(
-      "SELECT id FROM community_image WHERE namespace=? AND post_id IS NULL AND created_at<? LIMIT 50",
+      "SELECT i.id FROM community_image i WHERE i.namespace=? AND " + removable + " LIMIT 50",
       community.ns,
-      java.sql.Timestamp.from(community.clock.now().minus(1, ChronoUnit.DAYS))
+      cutoff
     )) {
       String id = row.get("id").toString();
       community.tx.executeWithoutResult(s -> {
         var current = community.db.queryForList(
-          "SELECT id FROM community_image WHERE namespace=? AND id=? AND post_id IS NULL AND created_at<? FOR UPDATE",
+          "SELECT i.id FROM community_image i WHERE i.namespace=? AND i.id=? AND " +
+            removable +
+            " FOR UPDATE",
           community.ns,
           id,
-          java.sql.Timestamp.from(community.clock.now().minus(1, ChronoUnit.DAYS))
+          cutoff
         );
         if (current.isEmpty()) return;
         try {

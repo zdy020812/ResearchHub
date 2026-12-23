@@ -7,6 +7,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import sys
 
 import httpx
 from m3a_acceptance import ROOT, ENV, PASSWORD, sql, client_redis
@@ -33,7 +34,7 @@ def healthy(url):
     raise RuntimeError(f"服务未启动: {url}")
 
 
-def main():
+def main(script="browser-im.cjs"):
     backend_port, front_port = free_port(), free_port()
     backend = f"http://127.0.0.1:{backend_port}"
     frontend = f"http://127.0.0.1:{front_port}"
@@ -50,6 +51,7 @@ def main():
             "GPU_DEMO_ENABLED": "false", "GPU_MAINTENANCE_ENABLED": "false",
             "IM_STUN_URL": "", "IM_TURN_URL": "",
             "COMMUNITY_STORAGE_ROOT": str(temp / "community"),
+            "AVATAR_STORAGE_ROOT": str(temp / "avatars"),
             "IM_STORAGE_ROOT": str(temp / "images"), "DOCUMENT_STORAGE_ROOT": str(temp / "documents"),
         }
         args = ["--app.mail-bootstrap-enabled=false", "--app.ai-maintenance-enabled=false", "--management.health.mail.enabled=false"]
@@ -64,11 +66,11 @@ def main():
             processes.append(subprocess.Popen([node, "node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", str(front_port), "--strictPort"],
                                               cwd=ROOT / "frontend", env=env, stdout=log, stderr=log))
             healthy(frontend + "/login")
-            subprocess.run([node, str(ROOT / "tests/browser-im.cjs")],
+            subprocess.run([node, str(ROOT / "tests" / script)],
                            cwd=ROOT, env={**env, "IM_FRONTEND": frontend, "IM_BACKEND": backend,
                                           "IM_PASSWORD": PASSWORD, "IM_SUFFIX": SUFFIX, "IM_TEMP": str(temp),
                                           **{"IM_" + role.upper(): email for role, email in ACCOUNTS.items()}},
-                           check=True, timeout=180)
+                           check=True, timeout=240 if script == "browser-meeting.cjs" else 180)
             print("PASS 好友与即时通讯三阶段隔离验收", flush=True)
         finally:
             for process in reversed(processes):
@@ -93,4 +95,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main("browser-meeting.cjs" if "--meeting" in sys.argv[1:] else "browser-im.cjs")

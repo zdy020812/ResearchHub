@@ -14,6 +14,12 @@ import {
 import { api } from "../api";
 import { IM_CHANGED, imChanged, type CallMode, type Member } from "./types";
 import CallWindow from "./CallWindow";
+import {
+  MeetingControls,
+  MeetingMinutesDialog,
+  useMeetingRecorder,
+  type MinutesStatus,
+} from "./MeetingMinutes";
 import GroupCallPicker from "./GroupCallPicker";
 import CallMediaStage, {
   type MediaParticipant,
@@ -39,6 +45,7 @@ type Call = {
   myState: "INVITED" | "JOINED" | "DECLINED" | "LEFT" | "AVAILABLE";
   myClient: string | null;
   participants: Participant[];
+  minutes?: MinutesStatus | null;
   invitees?: (Member & { state: "INVITED" | "DECLINED" | "LEFT"; ringUntil?: string })[];
 };
 type Signal = {
@@ -136,6 +143,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const [minutesDetail, setMinutesDetail] = useState<number>();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -168,6 +176,14 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
       call.myClient === device.current &&
       call.status === "OPEN",
   );
+  const meetingCapture = useMeetingRecorder(
+    active?.id,
+    active?.minutes,
+    media.current,
+    device.current,
+    muted,
+  );
+
   const incoming =
     !currentId &&
     !busy &&
@@ -824,6 +840,9 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
                 ? `邀请你加入「${incoming.name}」${incoming.mode === "VIDEO" ? "视频" : "语音"}通话`
                 : `邀请你进行${incoming.mode === "VIDEO" ? "视频" : "语音"}通话`}
             </Text>
+            {incoming.minutes?.state === "RECORDING" && (
+              <Tag color="red">本次通话已开启 AI 纪要</Tag>
+            )}
             <div className="imVoiceActions">
               <Button danger onClick={() => void leave(incoming.id)} loading={busy}>
                 拒接
@@ -859,6 +878,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
         >
           {active.name} · {duration(active.connectedAt, now)} {muted ? " · 已静音" : ""}
           {localVideo.screen ? " · 共享中" : ""}
+          {active.minutes?.state === "RECORDING" ? " · 纪要记录中" : ""}
         </Button>
       )}
       {active && (
@@ -941,6 +961,20 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
                 </div>
               ))}
             </div>
+            <MeetingControls
+              callId={active.id}
+              clientId={device.current}
+              host={active.initiator.id === userId}
+              status={active.minutes}
+              capture={meetingCapture}
+              onUpdate={(minutes) => {
+                setCalls((old) =>
+                  old.map((call) => (call.id === active.id ? { ...call, minutes } : call)),
+                );
+                syncNow.current();
+              }}
+              onOpen={() => setMinutesDetail(active.id)}
+            />
             <div className="imVoiceActions">
               {active.group && (
                 <Button icon={<UserAddOutlined />} onClick={() => setInviteOpen(true)}>
@@ -985,6 +1019,13 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
             </div>
           </div>
         </CallWindow>
+      )}
+      {minutesDetail !== undefined && (
+        <MeetingMinutesDialog
+          key={minutesDetail}
+          callId={minutesDetail}
+          onClose={() => setMinutesDetail(undefined)}
+        />
       )}
       {active?.group && inviteOpen && (
         <GroupCallPicker

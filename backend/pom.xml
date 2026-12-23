@@ -17,6 +17,12 @@
     <java.version>17</java.version>
   </properties>
   <dependencies>
+    <!-- 会议纪要采用 Unicode 简繁转换，统一新旧转写及模型总结。 -->
+    <dependency>
+      <groupId>com.ibm.icu</groupId>
+      <artifactId>icu4j</artifactId>
+      <version>77.1</version>
+    </dependency>
     <dependency>
       <groupId>org.commonmark</groupId>
       <artifactId>commonmark</artifactId>

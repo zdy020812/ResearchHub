@@ -11,3 +11,7 @@ docling==2.156.0
 transformers==5.8.1
 huggingface-hub==1.33.0
 markdown-it-py==4.3.0
+
+# 本地会议语音识别（支持浏览器 WebM/MP4/OGG 音频）
+faster-whisper==1.2.1
+av==16.1.0

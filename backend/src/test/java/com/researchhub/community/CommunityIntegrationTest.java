@@ -384,6 +384,83 @@ class CommunityIntegrationTest {
     assertEquals(400, assertThrows(ApiException.class, () -> posts.comment(alice, id, " ")).status);
   }
 
+  /** 图片评论和指定回复必须遵守附件独占绑定及公开笔记的读取权限。 */
+  @Test
+  @SuppressWarnings("unchecked")
+  void imageCommentsAndRepliesAreOrderedScopedAndRevoked() throws Exception {
+    long post = id(create(alice, "图文讨论"));
+    long otherPost = id(create(alice, "另一篇笔记"));
+    long target = id(posts.comment(alice, post, "请分享结果"));
+    String first = images.upload(bob, png()).get("url");
+    String second = images.upload(bob, png()).get("url");
+    String firstId = first.substring(first.lastIndexOf('/') + 1);
+    String secondId = second.substring(second.lastIndexOf('/') + 1);
+    assertEquals(
+      404,
+      assertThrows(ApiException.class, () -> images.content(alice, firstId)).status
+    );
+    assertEquals(
+      400,
+      assertThrows(ApiException.class, () ->
+        posts.comment(charlie, post, "", List.of(firstId), target)
+      ).status
+    );
+    assertEquals(
+      404,
+      assertThrows(ApiException.class, () ->
+        posts.comment(bob, otherPost, "", List.of(firstId), target)
+      ).status
+    );
+    assertEquals(1L, posts.detail(alice, post).get("comments"));
+    long reply = id(posts.comment(bob, post, "", List.of(secondId, firstId), target));
+    var items = (List<Map<String, Object>>) posts.comments(alice, post, target, 1).get("items");
+    assertEquals(reply, id(items.get(0)));
+    assertEquals("", items.get(0).get("body"));
+    assertEquals(List.of(second, first), items.get(0).get("images"));
+    assertEquals(Map.of("id", target, "name", "Alice"), items.get(0).get("replyTo"));
+    assertTrue(images.content(charlie, firstId).exists());
+    assertEquals(
+      400,
+      assertThrows(ApiException.class, () ->
+        posts.comment(bob, post, "重复绑定", List.of(firstId), null)
+      ).status
+    );
+    assertEquals(
+      400,
+      assertThrows(ApiException.class, () ->
+        posts.create(
+          bob,
+          edit("复用评论图", "![](" + first + ")", "PUBLIC", 1),
+          UUID.randomUUID().toString(),
+          "test"
+        )
+      ).status
+    );
+    posts.deleteComment(alice, target, "test");
+    items = (List<Map<String, Object>>) posts.comments(bob, post, 0, 20).get("items");
+    assertEquals(1, items.size());
+    assertNull(((Map<?, ?>) items.get(0).get("replyTo")).get("name"));
+    assertEquals(
+      404,
+      assertThrows(ApiException.class, () ->
+        posts.comment(bob, post, "失效目标", List.of(), target)
+      ).status
+    );
+    // 活跃评论附件不属于孤立上传，即使经过一天也应保留。
+    doReturn(clock.now().plusSeconds(90000)).when(clock).now();
+    images.cleanup();
+    assertTrue(images.content(charlie, firstId).exists());
+    posts.withdraw(alice, post, 1, "test");
+    assertEquals(404, assertThrows(ApiException.class, () -> images.content(bob, firstId)).status);
+    images.cleanup();
+    assertTrue(Files.exists(STORAGE.resolve(firstId + ".png")));
+    posts.deleteComment(bob, reply, "test");
+    assertEquals(404, assertThrows(ApiException.class, () -> images.content(bob, firstId)).status);
+    images.cleanup();
+    assertFalse(Files.exists(STORAGE.resolve(firstId + ".png")));
+    assertFalse(Files.exists(STORAGE.resolve(secondId + ".png")));
+  }
+
   @Test
   void followIsIdempotentSetIntersectionPersistsAndUnfollowFiltersWarmFeed() {
     assertEquals(

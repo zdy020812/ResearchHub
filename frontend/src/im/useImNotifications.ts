@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { notification } from "antd";
 import { api } from "../api";
 import { type Badge, IM_CHANGED, imChanged } from "./types";
 
@@ -9,6 +11,12 @@ import { type Badge, IM_CHANGED, imChanged } from "./types";
 export default function useImNotifications(userId?: number) {
   const [badge, setBadge] = useState<Badge>({ unread: 0, requests: 0 });
   const [connected, setConnected] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     if (!userId) {
@@ -22,12 +30,53 @@ export default function useImNotifications(userId?: number) {
     let timer: number | undefined;
     let refreshTimer: number | undefined;
     let lastNotice = 0;
+    let refreshVersion = 0;
+    // 一条未读提及只弹出一次，重连和定时刷新不会重复打扰当前登录会话。
+    const seenMentions = new Set<number>();
+    const notificationKeys = new Set<string>();
     function refresh() {
       window.clearTimeout(refreshTimer);
+      const version = ++refreshVersion;
       refreshTimer = window.setTimeout(() => {
         void api<Badge>("/im/badge")
           .then((data) => {
-            if (active) setBadge(data);
+            if (!active || version !== refreshVersion) return;
+            setBadge(data);
+            const unread = data.mentionNotices || [];
+            const unreadIds = new Set(unread.map((item) => item.messageId));
+            // 提及已读、撤回或本人删除后，关闭对应的全局提示。
+            for (const key of notificationKeys) {
+              if (!unreadIds.has(Number(key.split("-").at(-1)))) {
+                notification.destroy(key);
+                notificationKeys.delete(key);
+              }
+            }
+            for (const item of [...unread].reverse()) {
+              if (seenMentions.has(item.messageId)) continue;
+              seenMentions.add(item.messageId);
+              const current = locationRef.current;
+              if (
+                !document.hidden &&
+                current.pathname === "/messages" &&
+                Number(new URLSearchParams(current.search).get("group")) === item.conversationId
+              )
+                continue;
+              const key = `im-mention-${userId}-${item.messageId}`;
+              notificationKeys.add(key);
+              notification.info({
+                key,
+                message: `${item.senderName || "群成员"} @了你`,
+                description: `${item.groupName} · 点击查看群消息`,
+                placement: "topRight",
+                duration: 6,
+                className: "imMentionNotification",
+                onClick: () => {
+                  notification.destroy(key);
+                  navigateRef.current(`/messages?group=${item.conversationId}`);
+                },
+                onClose: () => notificationKeys.delete(key),
+              });
+            }
           })
           .catch(() => {});
       }, 80);
@@ -35,8 +84,8 @@ export default function useImNotifications(userId?: number) {
     function connect() {
       if (!active) return;
       try {
-        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-        socket = new WebSocket(scheme + "//" + location.host + "/api/im/socket");
+        const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+        socket = new WebSocket(scheme + "//" + window.location.host + "/api/im/socket");
         // 握手成功后还需等待服务端 ready，才将连接显示为实时在线。
         const connection = socket;
         connection.onopen = () => {
@@ -89,6 +138,7 @@ export default function useImNotifications(userId?: number) {
       window.removeEventListener("focus", imChanged);
       window.removeEventListener("online", imChanged);
       socket?.close();
+      for (const key of notificationKeys) notification.destroy(key);
     };
   }, [userId]);
   return { badge, connected };

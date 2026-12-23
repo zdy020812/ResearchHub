@@ -43,7 +43,8 @@ public class GpuTelemetry {
   private final TransactionTemplate tx;
   private final ObjectMapper json;
   private final GpuClock clock;
-  private final String ns, realServer;
+  private final String ns, realServer, realServerName;
+  private final boolean realOnly, autoRegister;
   private final byte[] realToken, mockToken;
 
   /**
@@ -58,7 +59,10 @@ public class GpuTelemetry {
     @Value("${app.redis-prefix}") String ns,
     @Value("${app.gpu-agent-token:}") String token,
     @Value("${app.gpu-mock-token:}") String mockToken,
-    @Value("${app.gpu-real-server-id:lab-gpu-01}") String realServer
+    @Value("${app.gpu-real-server-id:lab-gpu-01}") String realServer,
+    @Value("${app.gpu-real-server-name:实验室 GPU 服务器}") String realServerName,
+    @Value("${app.gpu-real-only:false}") boolean realOnly,
+    @Value("${app.gpu-auto-register:false}") boolean autoRegister
   ) {
     this.db = db;
     this.redis = redis;
@@ -67,6 +71,9 @@ public class GpuTelemetry {
     this.clock = clock;
     this.ns = ns;
     this.realServer = realServer;
+    this.realServerName = realServerName;
+    this.realOnly = realOnly;
+    this.autoRegister = autoRegister;
     realToken = token.getBytes(StandardCharsets.UTF_8);
     this.mockToken = mockToken.getBytes(StandardCharsets.UTF_8);
   }
@@ -75,8 +82,9 @@ public class GpuTelemetry {
    * 验证采集请求的服务身份、签名与重放约束。
    */
   public void authorize(HttpServletRequest request, byte[] body, boolean mock) {
+    if (mock && realOnly) throw new ApiException(403, "GPU_DEMO_DISABLED", "已启用真实 GPU 模式");
     byte[] token = mock ? mockToken : realToken;
-    if (token.length < 32) throw new ApiException(
+    if (token.length < 32 || MessageDigest.isEqual(realToken, mockToken)) throw new ApiException(
       503,
       "GPU_AGENT_NOT_CONFIGURED",
       "GPU 采集服务尚未配置"
@@ -136,7 +144,22 @@ public class GpuTelemetry {
    */
   void store(Sample s, boolean mock) {
     validate(s);
+    if (mock && realOnly) throw new ApiException(403, "GPU_DEMO_DISABLED", "已启用真实 GPU 模式");
+    if (!mock && !s.serverId().equals(realServer)) throw new ApiException(
+      403,
+      "GPU_SOURCE_MISMATCH",
+      "采集器与设备来源不匹配"
+    );
     tx.executeWithoutResult(status -> {
+      if (!mock && autoRegister) {
+        if (realServerName.isBlank() || realServerName.length() > 100) throw bad();
+        db.update(
+          "INSERT INTO gpu_server(namespace,id,name,source) VALUES(?,?,?,'REAL') ON DUPLICATE KEY UPDATE id=VALUES(id)",
+          ns,
+          s.serverId(),
+          realServerName.trim()
+        );
+      }
       var servers = db.queryForList(
         "SELECT * FROM gpu_server WHERE namespace=? AND id=? FOR UPDATE",
         ns,
@@ -169,6 +192,30 @@ public class GpuTelemetry {
           s.serverId(),
           g.uuid()
         );
+        if (devices.isEmpty() && !mock && autoRegister) {
+          // 服务器行锁保护并发登记。UUID 维持设备及预约身份，编号冲突需要管理员处理。
+          if (
+            db.queryForObject(
+              "SELECT COUNT(*) FROM gpu_device WHERE namespace=? AND server_id=? AND gpu_index=?",
+              Integer.class,
+              ns,
+              s.serverId(),
+              g.index()
+            ) != 0
+          ) throw new ApiException(409, "GPU_DEVICE_MISMATCH", "GPU 编号已被登记，请核对 UUID");
+          String id = UUID.randomUUID().toString();
+          db.update(
+            "INSERT INTO gpu_device(id,namespace,server_id,gpu_uuid,gpu_index,model,memory_total_mib) VALUES(?,?,?,?,?,?,?)",
+            id,
+            ns,
+            s.serverId(),
+            g.uuid(),
+            g.index(),
+            g.model(),
+            g.memoryTotalMiB()
+          );
+          devices = db.queryForList("SELECT * FROM gpu_device WHERE id=?", id);
+        }
         if (devices.isEmpty()) throw new ApiException(
           403,
           "GPU_DEVICE_UNREGISTERED",
@@ -277,8 +324,9 @@ public class GpuTelemetry {
    */
   public List<Map<String, Object>> latest() {
     var rows = db.queryForList(
-      "SELECT d.*,s.name server_name,s.source,s.enabled server_enabled,t.memory_used_mib,t.utilization_percent,t.temperature_c,t.power_w,t.fan_percent,t.collected_at,t.received_at FROM gpu_device d JOIN gpu_server s ON s.namespace=d.namespace AND s.id=d.server_id LEFT JOIN gpu_telemetry t ON t.namespace=d.namespace AND t.server_id=d.server_id AND t.gpu_uuid=d.gpu_uuid WHERE d.namespace=? ORDER BY s.source,d.server_id,d.gpu_index",
-      ns
+      "SELECT d.*,s.name server_name,s.source,s.enabled server_enabled,t.memory_used_mib,t.utilization_percent,t.temperature_c,t.power_w,t.fan_percent,t.collected_at,t.received_at FROM gpu_device d JOIN gpu_server s ON s.namespace=d.namespace AND s.id=d.server_id LEFT JOIN gpu_telemetry t ON t.namespace=d.namespace AND t.server_id=d.server_id AND t.gpu_uuid=d.gpu_uuid WHERE d.namespace=? AND (?=FALSE OR s.source='REAL') ORDER BY s.source,d.server_id,d.gpu_index",
+      ns,
+      realOnly
     );
     return rows
       .stream()

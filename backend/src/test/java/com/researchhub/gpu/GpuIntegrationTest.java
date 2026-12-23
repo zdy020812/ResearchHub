@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.*;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
   webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -75,6 +76,9 @@ class GpuIntegrationTest {
 
   @Autowired
   ObjectMapper json;
+
+  @Autowired
+  TransactionTemplate tx;
 
   @MockitoBean
   GpuClock clock;
@@ -631,6 +635,72 @@ class GpuIntegrationTest {
     assertThrows(ApiException.class, () ->
       resources.createDevice(admin, "demo-5090", "GPU-REAL-5090-00000001", 0, "model", 32604, NS)
     );
+  }
+
+  @Test
+  void realOnlyCollectorRegistersSignedDevicesAndKeepsDemoHistory() throws Exception {
+    GpuTelemetry live = new GpuTelemetry(
+      db,
+      redis,
+      tx,
+      json,
+      clock,
+      NS,
+      REAL,
+      MOCK,
+      "lab-gpu-01",
+      "实验室服务器",
+      true,
+      true
+    );
+    GpuResources liveResources = new GpuResources(bookings, db, clock, NS, true, true);
+    GpuBookings liveBookings = new GpuBookings(db, redis, tx, clock, NS, true);
+    var card = new GpuTelemetry.Gpu(
+      "GPU-REAL-5090-00000003",
+      0,
+      "NVIDIA GeForce RTX 5090",
+      32604,
+      12000,
+      40,
+      50,
+      160.5,
+      32
+    );
+    var sample = new GpuTelemetry.Sample("lab-gpu-01", now.get(), List.of(card), null);
+    byte[] body = json.writeValueAsBytes(sample);
+    assertThrows(ApiException.class, () -> live.accept(signed(body, MOCK), body, false));
+    assertTrue(live.latest().isEmpty());
+    assertTrue(liveResources.servers().isEmpty());
+    assertThrows(ApiException.class, () ->
+      liveBookings.openRange(a, start, start.plusSeconds(1800))
+    );
+    assertThrows(ApiException.class, () -> live.accept(signed(body, MOCK), body, true));
+    live.accept(signed(body, REAL), body, false);
+    var row = live.latest().get(0);
+    String id = (String) row.get("id");
+    assertEquals("REAL", row.get("source"));
+    assertEquals(160.5, ((Number) row.get("power_w")).doubleValue());
+    assertEquals(32, ((Number) row.get("fan_percent")).intValue());
+    assertEquals(1, liveResources.servers().size());
+    assertEquals(
+      "UNPUBLISHED",
+      ((Map<?, ?>) ((List<?>) liveResources.availability(owner, id).get("windows")).get(0)).get(
+        "status"
+      )
+    );
+    now.set(now.get().plusSeconds(30));
+    byte[] next = json.writeValueAsBytes(
+      new GpuTelemetry.Sample("lab-gpu-01", now.get(), List.of(card), null)
+    );
+    live.accept(signed(next, REAL), next, false);
+    assertEquals(id, live.latest().get(0).get("id"));
+    assertEquals(2, live.history(id, 120).size());
+    assertEquals(6, telemetry.latest().size());
+    assertThrows(ApiException.class, () ->
+      live.store(new GpuTelemetry.Sample("other-server", now.get(), List.of(card), null), false)
+    );
+    now.set(now.get().plusSeconds(91));
+    assertEquals("UNKNOWN", live.latest().get(0).get("observation"));
   }
 
   @Test

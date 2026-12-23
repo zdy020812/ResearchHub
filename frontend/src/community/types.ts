@@ -43,6 +43,10 @@ export type Comment = {
   id: number;
   author: Member;
   body: string;
+  /** 评论附件保持原始选择顺序，历史文字评论返回空数组。 */
+  images?: string[];
+  /** 直接回复的评论编号及可见作者昵称；已删除或停用目标的昵称为空。 */
+  replyTo?: { id: number; name: string | null };
   createdAt: string;
   mine: boolean;
 };

@@ -3,3 +3,7 @@ dist
 *.tsbuildinfo
 
 public/pdfjs
+.env
+.env.*
+.git
+.run

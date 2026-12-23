@@ -10,6 +10,9 @@ infra/captured-mail/
 .run/
 
 .data/
+.tls/
+.turn/
+.backups/
 frontend/public/pdfjs/
 **/.venv/
 **/__pycache__/

@@ -578,6 +578,15 @@ export default function GpuOverview({
           description="演示服务器的指标由场景模拟器产生；预约登记、权限校验与冲突处理实际执行。登记成功不代表显卡独占，到时仍需核验实际占用。"
         />
       )}
+      {!loading && !demo && (
+        <Alert
+          className="gpuSourceAlert"
+          type="info"
+          showIcon
+          message={gpus.length ? "真实 GPU 观测" : "等待实验室 GPU 上报"}
+          description="数据来自服务器 NVIDIA 驱动，超过 90 秒未上报将显示未知。预约登记后仍需核验实际占用。"
+        />
+      )}
       {loading ? (
         <Spin />
       ) : (
@@ -686,7 +695,7 @@ export default function GpuOverview({
                           <Button onClick={() => setSelected(g.id)}>查看趋势</Button>
                           <Button
                             type="primary"
-                            disabled={!g.enabled}
+                            disabled={!g.enabled || !g.server_enabled}
                             onClick={() => {
                               setSelected(g.id);
                               setSearch({ tab: "slots" });
@@ -698,6 +707,9 @@ export default function GpuOverview({
                       </Card>
                     ))}
                   </div>
+                  {!gpus.length && (
+                    <Empty description="尚无已登记显卡，请启动服务器上的 GPU 采集器" />
+                  )}
                   {current && (
                     <Card
                       className="gpuHistory"
@@ -745,24 +757,26 @@ export default function GpuOverview({
                     label: "GPU 管理",
                     children: (
                       <>
-                        <Card title="模拟场景">
-                          <Space wrap>
-                            <Select
-                              aria-label="模拟场景"
-                              value={demo?.scenario}
-                              style={{ minWidth: 230 }}
-                              disabled={busy || !demo}
-                              options={scenarios}
-                              onChange={(value) =>
-                                mutate("/admin/gpu-scenario", { scenario: value })
-                              }
-                            />
-                            <Text type="secondary">
-                              场景变化在下一次采样后可见；失联需超过90秒后判定，单卡失败仅影响 GPU
-                              3。
-                            </Text>
-                          </Space>
-                        </Card>
+                        {demo && (
+                          <Card title="模拟场景">
+                            <Space wrap>
+                              <Select
+                                aria-label="模拟场景"
+                                value={demo?.scenario}
+                                style={{ minWidth: 230 }}
+                                disabled={busy || !demo}
+                                options={scenarios}
+                                onChange={(value) =>
+                                  mutate("/admin/gpu-scenario", { scenario: value })
+                                }
+                              />
+                              <Text type="secondary">
+                                场景变化在下一次采样后可见；失联需超过90秒后判定，单卡失败仅影响 GPU
+                                3。
+                              </Text>
+                            </Space>
+                          </Card>
+                        )}
                         <div className="gpuFilters">
                           <Button onClick={() => openCreate("server")}>登记真实服务器</Button>
                           <Button onClick={() => openCreate("device")}>添加真实显卡</Button>

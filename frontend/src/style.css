@@ -2949,6 +2949,72 @@ a {
   margin-bottom: 8px;
   padding: 12px;
 }
+/* 群成员提及选择器向输入框上方展开，避免遮挡发送按钮及移动端键盘。 */
+.imMentionInput {
+  position: relative;
+  min-width: 0;
+}
+.imMentionPicker {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  width: min(300px, 100%);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #263c5b26;
+  background: #fff;
+}
+.imMentionOption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.imMentionOption > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.imMentionOption small,
+.imMentionEmpty {
+  color: #738198;
+  font-size: 12px;
+}
+.imMentionEmpty {
+  padding: 12px 8px;
+}
+.imMentionOptionSelected,
+.imMentionOption:hover {
+  background: #eaf0f8;
+}
+.imMentionText {
+  font-weight: 600;
+  color: #315ea5;
+}
+.imMentionMe,
+.imMentionReminder,
+.imNavMention {
+  color: #c43b35;
+  font-weight: 600;
+}
+.imNavMention {
+  margin-left: 5px;
+}
+.imMentionNotification {
+  cursor: pointer;
+}
 .imComposer {
   padding: 12px 20px;
   border-top: 1px solid #e8edf3;
@@ -3316,4 +3382,378 @@ a {
 .imMediaTile video:fullscreen {
   background: #101a2a;
   object-fit: contain;
+}
+
+/* 评论输入区与图片预览分离，工具栏为字数、选图、提交各自保留空间。 */
+.communityCommentComposer {
+  display: grid;
+  gap: 12px;
+}
+.communityReplyTarget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #eef3f9;
+  overflow-wrap: anywhere;
+}
+.communityCommentToolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.communityCommentCount {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.communityCommentImages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 330px;
+}
+.communityCommentImages .ant-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f0f3f8;
+}
+.communityCommentImages .ant-image-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.communityCommentImageDraft {
+  position: relative;
+  min-width: 0;
+}
+.communityCommentImageDraft > .ant-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+}
+.communityCommentContent {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0 40px;
+}
+.communityCommentContent p {
+  margin: 0;
+}
+.communityCommentReply {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .communityCommentContent {
+    margin-left: 0;
+  }
+}
+
+/* 消息操作沿用现有气泡外观，更多按钮悬停或键盘聚焦时出现，触屏上始终可见。 */
+.imMessageRow {
+  position: relative;
+}
+.imBubbleLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: min(86%, 520px);
+}
+.imBubbleLine .imBubble {
+  /* 更多按钮由 flex 布局分配空间；极小图片也保留足够气泡内宽。 */
+  max-width: min(100%, 480px);
+  min-width: 34px;
+}
+.imMessageMine .imBubbleLine {
+  flex-direction: row-reverse;
+}
+.imMessageMore {
+  opacity: 0;
+  color: #64748b;
+  flex-shrink: 0;
+}
+.imMessageRow:hover .imMessageMore,
+.imMessageRow:focus-within .imMessageMore,
+.imMessageMore[aria-expanded="true"] {
+  opacity: 1;
+}
+/* 撤回提示独立居中，采用较弱的文字颜色，与双方的普通消息气泡区分。 */
+.imRecallRow {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  margin-bottom: 14px;
+}
+.imRecallNotice {
+  color: #768397;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* 重新编辑是轻量文字操作，在撤回提示旁保持同一基线。 */
+.imRecallEdit.ant-btn {
+  height: auto;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.imRecallRow .imMessageMore {
+  position: absolute;
+  right: 0;
+}
+.imMessageSelecting {
+  padding-left: 34px;
+  border-radius: 9px;
+}
+.imMessageSelected {
+  background: #e9eff8;
+}
+.imMessageCheckbox {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.imMessageSelecting .imBubble {
+  max-width: 100%;
+  cursor: pointer;
+}
+.imMessageQuote {
+  margin-top: 8px;
+  padding: 6px 9px;
+  background: #f1f4f8;
+  border-left: 3px solid #8ea8ca;
+  border-radius: 5px;
+  color: #64748b;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.imForwardLabel {
+  color: #64748b;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.imQuoteDraft {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-left: 3px solid #547bb0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #f0f4fa;
+  margin-bottom: 9px;
+}
+.imQuoteDraft > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.imQuoteDraft .ant-typography {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imSelectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 1px solid #e8edf3;
+}
+.imForwardPreview {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f6fa;
+  margin-bottom: 14px;
+}
+.imForwardPreview > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 4px;
+}
+.imForwardContacts {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.imForwardContact {
+  padding: 8px;
+  align-items: center;
+}
+.imForwardContact > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.imForwardName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: none), (max-width: 768px) {
+  .imMessageMore {
+    opacity: 1;
+  }
+}
+
+/* 合并转发卡片在普通消息气泡中独立呈现，摘要仅显示前三条短内容。 */
+.imMergedCard {
+  display: grid;
+  gap: 9px;
+  width: 248px;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 2px 0;
+  text-align: left;
+  cursor: pointer;
+}
+.imMergedCard > strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: #233a58;
+}
+.imMergedCard:focus-visible {
+  outline: 2px solid #678fc8;
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+.imMergedPreview {
+  display: grid;
+  gap: 5px;
+  color: #64748b;
+  font-size: 12px;
+  min-width: 0;
+}
+.imMergedPreview > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imMergedCardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid #d8e2ed;
+  color: #6b7d94;
+  font-size: 12px;
+}
+.imMergedLoading {
+  display: flex;
+  justify-content: center;
+  padding: 30px;
+}
+.imMergedDetail {
+  max-height: min(65vh, 620px);
+  overflow: auto;
+  margin-top: 12px;
+}
+.imMergedDetailRow {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+.imMergedDetailRow > .ant-avatar {
+  flex-shrink: 0;
+}
+.imMergedDetailContent {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.imMergedDetailMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.imMergedDetailMeta > .ant-typography:last-child {
+  font-size: 12px;
+}
+.imMergedImage {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+/* 会议纪要控制独立于音视频开关；记录状态对参会者持续可见。 */
+.imMeetingControls {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e3eaf4;
+  border-radius: 10px;
+  background: #f8fafd;
+  text-align: left;
+}
+.imMeetingHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.imMeetingDetail {
+  max-height: min(65vh, 620px);
+  overflow-y: auto;
+  display: grid;
+  gap: 16px;
+  padding: 4px;
+}
+.imMeetingDetail section {
+  border: 1px solid #e8edf3;
+  border-radius: 10px;
+  padding: 14px;
+}
+.imMeetingDetail section h5 {
+  margin-top: 0;
+}
+.imMeetingSegment,
+.imMeetingLine > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.imMeetingSegment {
+  padding: 7px 0;
+}
+.imMeetingLine {
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+.imMeetingLine:last-child {
+  border-bottom: 0;
+}
+.imMeetingLine p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

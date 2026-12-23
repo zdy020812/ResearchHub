@@ -27,6 +27,7 @@ public class GpuBookings {
   final TransactionTemplate tx;
   final GpuClock clock;
   final String ns;
+  final boolean realOnly;
   final DefaultRedisScript<List> dispatch = script("gpu_dispatch");
   final DefaultRedisScript<List> rangeDispatch = script("gpu_dispatch_range");
   final DefaultRedisScript<Long> holdRange = new DefaultRedisScript<>();
@@ -44,13 +45,15 @@ public class GpuBookings {
     StringRedisTemplate redis,
     TransactionTemplate tx,
     GpuClock clock,
-    @Value("${app.redis-prefix}") String ns
+    @Value("${app.redis-prefix}") String ns,
+    @Value("${app.gpu-real-only:false}") boolean realOnly
   ) {
     this.db = db;
     this.redis = redis;
     this.tx = tx;
     this.clock = clock;
     this.ns = ns;
+    this.realOnly = realOnly;
     holdRange.setLocation(new ClassPathResource("redis/gpu_hold_range.lua"));
     holdRange.setResultType(Long.class);
   }
@@ -273,9 +276,10 @@ public class GpuBookings {
   List<Map<String, Object>> openRange(String device, Instant from, Instant to) {
     validatePeriod(from, to);
     var devices = db.queryForList(
-      "SELECT d.id FROM gpu_device d JOIN gpu_server s ON s.namespace=d.namespace AND s.id=d.server_id WHERE d.namespace=? AND d.id=? AND d.enabled=TRUE AND s.enabled=TRUE",
+      "SELECT d.id FROM gpu_device d JOIN gpu_server s ON s.namespace=d.namespace AND s.id=d.server_id WHERE d.namespace=? AND d.id=? AND d.enabled=TRUE AND s.enabled=TRUE AND (?=FALSE OR s.source='REAL')",
       ns,
-      device
+      device,
+      realOnly
     );
     if (devices.isEmpty()) throw new ApiException(409, "GPU_DISABLED", "该显卡当前未开放预约");
     var rows = db.queryForList(
@@ -724,10 +728,11 @@ public class GpuBookings {
       if (
         !s.get("status").equals("OPEN") ||
         db.queryForObject(
-          "SELECT COUNT(*) FROM gpu_device d JOIN gpu_server v ON v.id=d.server_id AND v.namespace=d.namespace WHERE d.id=? AND d.namespace=? AND d.enabled=TRUE AND v.enabled=TRUE",
+          "SELECT COUNT(*) FROM gpu_device d JOIN gpu_server v ON v.id=d.server_id AND v.namespace=d.namespace WHERE d.id=? AND d.namespace=? AND d.enabled=TRUE AND v.enabled=TRUE AND (?=FALSE OR v.source='REAL')",
           Integer.class,
           s.get("device_id"),
-          ns
+          ns,
+          realOnly
         ) != 1
       ) {
         reject(r, "所选时间已有冲突或被关闭，整段预约失败");

@@ -45,7 +45,8 @@ public class CommunityController {
 
   public record Revision(long revision) {}
 
-  public record Comment(String body) {}
+  /** 图片只接收已上传的内部附件编号，回复对象使用同篇笔记中的评论编号。 */
+  public record Comment(String body, List<String> imageIds, Long replyToId) {}
 
   public record Moderation(long revision, boolean hidden, String reason) {}
 
@@ -199,7 +200,7 @@ public class CommunityController {
     @PathVariable long id,
     @RequestBody Comment body
   ) {
-    return posts.comment(auth.current(r), id, body.body());
+    return posts.comment(auth.current(r), id, body.body(), body.imageIds(), body.replyToId());
   }
 
   /**

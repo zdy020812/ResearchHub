@@ -1,0 +1,215 @@
+# Linux 正式部署。复用现有 MySQL / Redis，不创建数据库容器或数据库卷。
+name: researchhub
+
+x-service: &service
+  network_mode: host
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-app-user: &app-user "${RH_UID:?set RH_UID in .env}:${RH_GID:?set RH_GID in .env}"
+
+x-python-environment: &python-environment
+  TZ: Asia/Shanghai
+  AI_WORKER_TOKEN: "${AI_WORKER_TOKEN:?configure the existing worker token}"
+  AI_BACKEND_URL: "http://127.0.0.1:${SERVER_PORT:-18080}"
+  AI_SERVICE_URL: "http://127.0.0.1:${AI_SERVICE_PORT:-18100}"
+  AI_SERVICE_PORT: "${AI_SERVICE_PORT:-18100}"
+  AI_CONTEXT_MAX_BYTES: "${AI_CONTEXT_MAX_BYTES:-196608}"
+  AI_CLAIM_IDLE_MS: "${AI_CLAIM_IDLE_MS:-20000}"
+  REDIS_HOST: "${REDIS_HOST:-127.0.0.1}"
+  REDIS_PORT: "${REDIS_PORT:-6379}"
+  REDIS_PASSWORD: "${REDIS_PASSWORD?configure Redis password}"
+  REDIS_DATABASE: "6"
+  REDIS_PREFIX: "${REDIS_PREFIX:-researchhub:}"
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+services:
+  backend:
+    <<: *service
+    build: ./backend
+    image: researchhub/backend:${RH_IMAGE_TAG:-local}
+    user: *app-user
+    env_file: .env
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_ADDRESS: 127.0.0.1
+      SERVER_PORT: "${SERVER_PORT:-18080}"
+      FORWARD_HEADERS_STRATEGY: native
+      TRUSTED_PROXY_PATTERN: '127\.0\.0\.1|::1|0:0:0:0:0:0:0:1'
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db,redis
+      MYSQL_DATABASE: researchhub
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD?configure MySQL password}"
+      REDIS_DATABASE: "6"
+      REDIS_PASSWORD: "${REDIS_PASSWORD?configure Redis password}"
+      REDIS_PREFIX: "${REDIS_PREFIX:-researchhub:}"
+      ALLOWED_ORIGINS: "${RH_ALLOWED_ORIGINS:-http://127.0.0.1:15174,http://localhost:15174}"
+      COOKIE_SECURE: "${RH_COOKIE_SECURE:-false}"
+      AI_WORKER_TOKEN: "${AI_WORKER_TOKEN:?configure the existing worker token}"
+      MODEL_MASTER_KEY: "${MODEL_MASTER_KEY:?preserve existing encryption master key}"
+      AI_SERVICE_URL: "http://127.0.0.1:${AI_SERVICE_PORT:-18100}"
+      DOCUMENT_STORAGE_ROOT: /app/data/documents
+      AVATAR_STORAGE_ROOT: /app/data/avatars
+      COMMUNITY_STORAGE_ROOT: /app/data/community
+      IM_STORAGE_ROOT: /app/data/im
+    volumes:
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/documents"
+        target: /app/data/documents
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/avatars"
+        target: /app/data/avatars
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/community"
+        target: /app/data/community
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/im"
+        target: /app/data/im
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 5 http://127.0.0.1:$${SERVER_PORT}/actuator/health/readiness >/dev/null"]
+      interval: 15s
+      timeout: 6s
+      retries: 8
+      start_period: 60s
+    stop_grace_period: 60s
+
+  ai:
+    <<: *service
+    build: ./ai-service
+    image: researchhub/ai:${RH_IMAGE_TAG:-local}
+    user: *app-user
+    command: ["python", "run_service.py"]
+    environment:
+      <<: *python-environment
+      HOME: /tmp
+      XDG_CACHE_HOME: /app/.data/models/xdg
+      HF_HOME: /app/.data/models/huggingface
+      TORCH_HOME: /app/.data/models/torch
+      EMBEDDING_CACHE: /app/.data/models
+      QDRANT_PATH: /app/.data/qdrant
+      QDRANT_URL: "${QDRANT_URL:-}"
+      QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
+      MEETING_ASR_MODEL: "${MEETING_ASR_MODEL:-}"
+      MEETING_ASR_LANGUAGE: "${MEETING_ASR_LANGUAGE:-zh}"
+    volumes:
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/models"
+        target: /app/.data/models
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/qdrant"
+        target: /app/.data/qdrant
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${RH_DATA_DIR:-./.data}/parsed"
+        target: /app/.data/parsed
+        bind:
+          create_host_path: false
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "container_health.py", "ai"]
+      interval: 15s
+      timeout: 8s
+      retries: 8
+      start_period: 60s
+    stop_grace_period: 90s
+
+  worker:
+    <<: *service
+    image: researchhub/ai:${RH_IMAGE_TAG:-local}
+    pull_policy: never
+    user: *app-user
+    command: ["python", "worker.py"]
+    environment:
+      <<: *python-environment
+      HOME: /tmp
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "container_health.py", "worker"]
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 30s
+    stop_grace_period: 90s
+
+  frontend:
+    <<: *service
+    build: ./frontend
+    image: researchhub/frontend:${RH_IMAGE_TAG:-local}
+    environment:
+      NGINX_ENVSUBST_TEMPLATE_DIR: /opt/researchhub/templates
+      NGINX_ENVSUBST_FILTER: "^RH_"
+      RH_WEB_PORT: "${RH_WEB_PORT:-15174}"
+      RH_BACKEND_PORT: "${SERVER_PORT:-18080}"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:$${RH_WEB_PORT}/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # 已有校内/公网 HTTPS 反代时可以直接指向 frontend 的本机端口。
+  # 需要 Compose 自行终止 HTTPS 时，显式开启 tls profile 并提供已签发证书。
+  edge:
+    <<: *service
+    profiles: ["tls"]
+    image: nginx:1.28.0-alpine
+    environment:
+      NGINX_ENVSUBST_FILTER: "^RH_"
+      RH_WEB_PORT: "${RH_WEB_PORT:-15174}"
+      RH_HTTPS_BIND: "${RH_HTTPS_BIND:-0.0.0.0}"
+      RH_HTTPS_PORT: "${RH_HTTPS_PORT:-443}"
+    volumes:
+      - ./infra/nginx/https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - type: bind
+        source: "${RH_TLS_DIR:-./.tls}"
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # 仅在需要跨 NAT 通话、且已配置可访问的 TURN 地址和凭据时启用 media profile。
+  turn:
+    <<: *service
+    profiles: ["media"]
+    image: coturn/coturn:4.7.0
+    user: *app-user
+    command: ["-c", "/etc/coturn/turnserver.conf", "--log-file=stdout"]
+    volumes:
+      - type: bind
+        source: "${RH_TURN_CONFIG:-./.turn/turnserver.conf}"
+        target: /etc/coturn/turnserver.conf
+        read_only: true
+        bind:
+          create_host_path: false

@@ -38,8 +38,13 @@ spring:
     enabled: true
 server:
   port: ${SERVER_PORT:18080}
-  address: 127.0.0.1
-  forward-headers-strategy: none
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
+  tomcat:
+    remoteip:
+      internal-proxies: '${TRUSTED_PROXY_PATTERN:127\.0\.0\.1|::1|0:0:0:0:0:0:0:1}'
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
 management:
   endpoints:
     web:
@@ -61,6 +66,9 @@ app:
   gpu-agent-token: ${GPU_AGENT_TOKEN:}
   gpu-mock-token: ${GPU_MOCK_TOKEN:}
   gpu-real-server-id: ${GPU_REAL_SERVER_ID:lab-gpu-01}
+  gpu-real-server-name: ${GPU_REAL_SERVER_NAME:实验室 GPU 服务器}
+  gpu-real-only: ${GPU_REAL_ONLY:false}
+  gpu-auto-register: ${GPU_AUTO_REGISTER:false}
   gpu-demo-enabled: ${GPU_DEMO_ENABLED:true}
   gpu-maintenance-enabled: ${GPU_MAINTENANCE_ENABLED:true}
   community-maintenance-enabled: ${COMMUNITY_MAINTENANCE_ENABLED:true}

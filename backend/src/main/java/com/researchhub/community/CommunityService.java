@@ -262,13 +262,14 @@ public class CommunityService {
     if (ids.size() > 32) throw new ApiException(400, "TOO_MANY_IMAGES", "一篇笔记最多32张图片");
     for (String image : ids) {
       var rows = db.queryForList(
-        "SELECT owner_id,post_id FROM community_image WHERE namespace=? AND id=? FOR UPDATE",
+        "SELECT owner_id,post_id,comment_id FROM community_image WHERE namespace=? AND id=? FOR UPDATE",
         ns,
         image
       );
       if (
         rows.isEmpty() ||
         ((Number) rows.get(0).get("owner_id")).longValue() != user.id ||
+        rows.get(0).get("comment_id") != null ||
         (rows.get(0).get("post_id") != null &&
           ((Number) rows.get(0).get("post_id")).longValue() != id)
       ) throw new ApiException(400, "BAD_POST_IMAGE", "请使用你为这篇笔记上传的图片");
@@ -823,28 +824,88 @@ public class CommunityService {
     return result;
   }
 
-  /**
-   * 向仍有效的公开笔记添加评论。
-   */
+  /** 兼容原来的纯文字评论调用。 */
   public Map<String, Object> comment(User user, long id, String body) {
-    if (body == null || body.isBlank() || body.strip().length() > 4000) throw new ApiException(
-      400,
-      "BAD_COMMENT",
-      "评论需填写1至4000字"
-    );
+    return comment(user, id, body, List.of(), null);
+  }
+
+  /**
+   * 发表图文评论或指定回复。先锁定笔记、回复对象与附件，再在同一事务中创建评论
+   * 和绑定图片；任一校验失败都会回滚，避免产生只有正文或只有附件的评论记录。
+   */
+  public Map<String, Object> comment(
+    User user,
+    long id,
+    String body,
+    List<String> imageIds,
+    Long replyToId
+  ) {
+    String content = Objects.toString(body, "").strip();
+    List<String> attachments = imageIds == null ? List.of() : imageIds;
+    if (
+      content.length() > 4000 || (content.isBlank() && attachments.isEmpty())
+    ) throw new ApiException(400, "BAD_COMMENT", "请输入评论文字或添加图片，文字最多4000字");
+    if (
+      attachments.size() > 9 ||
+      new HashSet<>(attachments).size() != attachments.size() ||
+      attachments.stream().anyMatch(image -> image == null || !image.matches("[a-f0-9-]{36}"))
+    ) {
+      throw new ApiException(400, "BAD_COMMENT_IMAGE", "评论最多添加9张有效图片");
+    }
     long comment = Objects.requireNonNull(
       tx.execute(s -> {
         actor(user);
         var p = row(id, true);
         if (!publicRow(p)) throw missing();
+
+        // 回复目标必须属于当前公开笔记，且评论仍有效；禁止跨笔记伪造回复关系。
+        if (
+          replyToId != null &&
+          db
+            .queryForList(
+              "SELECT c.id FROM community_comment c JOIN app_user u ON u.id=c.author_id AND u.status=1 WHERE c.namespace=? AND c.post_id=? AND c.id=? AND c.deleted=FALSE FOR UPDATE",
+              ns,
+              id,
+              replyToId
+            )
+            .isEmpty()
+        ) throw new ApiException(404, "COMMENT_NOT_FOUND", "回复的评论已不存在，请刷新讨论列表");
+
+        // 按固定顺序锁定附件，确保并发提交时同一张上传图片只能绑定一次。
+        for (String image : attachments.stream().sorted().toList()) {
+          var rows = db.queryForList(
+            "SELECT owner_id,post_id,comment_id FROM community_image WHERE namespace=? AND id=? FOR UPDATE",
+            ns,
+            image
+          );
+          if (
+            rows.isEmpty() ||
+            ((Number) rows.get(0).get("owner_id")).longValue() != user.id ||
+            rows.get(0).get("post_id") != null ||
+            rows.get(0).get("comment_id") != null
+          ) {
+            throw new ApiException(400, "BAD_COMMENT_IMAGE", "请使用本人新上传且尚未绑定的图片");
+          }
+        }
         long created = insert(
-          "INSERT INTO community_comment(namespace,post_id,author_id,body,created_at) VALUES(?,?,?,?,?)",
+          "INSERT INTO community_comment(namespace,post_id,author_id,body,created_at,reply_to_id) VALUES(?,?,?,?,?,?)",
           ns,
           id,
           user.id,
-          body.strip(),
-          now()
+          content,
+          now(),
+          replyToId
         );
+        // 保存用户选择的图片顺序，避免上传完成的先后改变展示顺序。
+        for (int index = 0; index < attachments.size(); index++) {
+          db.update(
+            "UPDATE community_image SET comment_id=?,comment_position=? WHERE namespace=? AND id=?",
+            created,
+            index,
+            ns,
+            attachments.get(index)
+          );
+        }
         projection.touch("HOT", clock.today().toString());
         return created;
       })
@@ -863,7 +924,7 @@ public class CommunityService {
       "评论分页无效"
     );
     var rows = db.queryForList(
-      "SELECT c.id,c.author_id,c.body,c.created_at,u.nickname,u.avatar FROM community_comment c JOIN app_user u ON u.id=c.author_id AND u.status=1 WHERE c.namespace=? AND c.post_id=? AND c.deleted=FALSE AND c.id>? ORDER BY c.id LIMIT ?",
+      "SELECT c.id,c.author_id,c.body,c.created_at,c.reply_to_id,u.nickname,u.avatar,target_user.nickname AS reply_name,target_user.id AS reply_author_id FROM community_comment c JOIN app_user u ON u.id=c.author_id AND u.status=1 LEFT JOIN community_comment target ON target.id=c.reply_to_id AND target.namespace=c.namespace AND target.post_id=c.post_id AND target.deleted=FALSE LEFT JOIN app_user target_user ON target_user.id=target.author_id AND target_user.status=1 WHERE c.namespace=? AND c.post_id=? AND c.deleted=FALSE AND c.id>? ORDER BY c.id LIMIT ?",
       ns,
       id,
       after,
@@ -871,22 +932,47 @@ public class CommunityService {
     );
     boolean more = rows.size() > size;
     if (more) rows = rows.subList(0, size);
+    // 一次批量获取当前页的图片，按评论及图片位置排序；旧评论返回空图片列表。
+    var images = new HashMap<Long, List<String>>();
+    if (!rows.isEmpty()) {
+      long last = ((Number) rows.get(rows.size() - 1).get("id")).longValue();
+      for (var image : db.queryForList(
+        "SELECT i.id,i.comment_id FROM community_image i JOIN community_comment c ON c.id=i.comment_id AND c.namespace=i.namespace WHERE i.namespace=? AND c.post_id=? AND c.id>? AND c.id<=? AND c.deleted=FALSE ORDER BY i.comment_id,i.comment_position",
+        ns,
+        id,
+        after,
+        last
+      ))
+        images
+          .computeIfAbsent(((Number) image.get("comment_id")).longValue(), key -> new ArrayList<>())
+          .add("/api/community/images/" + image.get("id"));
+    }
     var items = new ArrayList<Map<String, Object>>();
-    for (var r : rows)
-      items.add(
-        Map.of(
-          "id",
-          r.get("id"),
-          "author",
-          author(r),
-          "body",
-          r.get("body"),
-          "createdAt",
-          instant(r.get("created_at")),
-          "mine",
-          ((Number) r.get("author_id")).longValue() == user.id
-        )
-      );
+    for (var r : rows) {
+      long commentId = ((Number) r.get("id")).longValue();
+      var item = new LinkedHashMap<String, Object>();
+      item.put("id", commentId);
+      item.put("author", author(r));
+      item.put("body", r.get("body"));
+      item.put("images", images.getOrDefault(commentId, List.of()));
+      item.put("createdAt", instant(r.get("created_at")));
+      item.put("mine", ((Number) r.get("author_id")).longValue() == user.id);
+      // 目标被删除或账号停用后保留回复本身，仅显示目标已不可用。
+      if (r.get("reply_to_id") != null) {
+        var reply = new LinkedHashMap<String, Object>();
+        reply.put("id", r.get("reply_to_id"));
+        reply.put(
+          "name",
+          r.get("reply_author_id") == null
+            ? null
+            : Objects.toString(r.get("reply_name"), "").isBlank()
+              ? "成员 " + r.get("reply_author_id")
+              : r.get("reply_name")
+        );
+        item.put("replyTo", reply);
+      }
+      items.add(item);
+    }
     return Map.of(
       "items",
       items,

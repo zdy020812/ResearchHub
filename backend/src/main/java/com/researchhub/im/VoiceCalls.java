@@ -43,6 +43,7 @@ public class VoiceCalls {
   private final JdbcTemplate db;
   private final ImService im;
   private final ObjectMapper json;
+  private final MeetingMinutes minutes;
   private final String namespace;
   private final String stun;
   private final String turn;
@@ -53,6 +54,7 @@ public class VoiceCalls {
     JdbcTemplate db,
     ImService im,
     ObjectMapper json,
+    MeetingMinutes minutes,
     @Value("${app.redis-prefix}") String namespace,
     @Value("${app.im-stun-url:}") String stun,
     @Value("${app.im-turn-url:}") String turn,
@@ -62,6 +64,7 @@ public class VoiceCalls {
     this.db = db;
     this.im = im;
     this.json = json;
+    this.minutes = minutes;
     this.namespace = namespace;
     this.stun = stun;
     this.turn = turn;
@@ -353,6 +356,7 @@ public class VoiceCalls {
       id
     );
     db.update("DELETE FROM im_voice_signal WHERE call_id=?", id);
+    minutes.finish(id);
     notifyCall(id);
   }
 
@@ -390,6 +394,7 @@ public class VoiceCalls {
       user.id,
       user.id
     );
+    minutes.hostLeft(id, user.id);
     boolean group = im.isGroup(im.conversation(user, conversation, false));
     if (!group || joined(id) == 0) finish(id);
     else notifyCall(id);
@@ -552,6 +557,7 @@ public class VoiceCalls {
     result.put("myState", mine.get(0).get("state"));
     result.put("myClient", mine.get(0).get("client_id"));
     result.put("participants", participants);
+    result.put("minutes", minutes.status(id, user.id));
     result.put(
       "invitees",
       db
@@ -620,6 +626,7 @@ public class VoiceCalls {
         id
       );
       for (long member : expired) {
+        minutes.hostLeft(id, member);
         db.update(
           "UPDATE im_voice_member SET state='LEFT',client_id=NULL,camera_enabled=FALSE,screen_sharing=FALSE WHERE call_id=? AND user_id=?",
           id,

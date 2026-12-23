@@ -7,6 +7,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -14,8 +15,13 @@ import time
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
-FIELDS = "uuid,index,name,memory.total,memory.used,utilization.gpu,temperature.gpu"
+FIELDS = "uuid,index,name,memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw,fan.speed"
+
+
+def optional_number(value, convert):
+    return None if value in ("N/A", "[N/A]", "[Not Supported]", "Not Supported") else convert(value)
 
 
 def collect():
@@ -27,14 +33,16 @@ def collect():
     for row in csv.reader(io.StringIO(output)):
         if not row:
             continue
-        if len(row) != 7:
+        if len(row) != 9:
             raise ValueError("nvidia-smi 返回字段数量不符")
-        uuid, index, model, total, used, util, temp = (item.strip() for item in row)
+        uuid, index, model, total, used, util, temp, power, fan = (item.strip() for item in row)
         gpus.append({
             "uuid": uuid, "index": int(index), "model": model,
             "memoryTotalMiB": int(total), "memoryUsedMiB": int(used),
             "utilizationPercent": int(util),
-            "temperatureC": None if temp in ("N/A", "[Not Supported]") else int(temp),
+            "temperatureC": optional_number(temp, int),
+            "powerW": optional_number(power, float),
+            "fanPercent": optional_number(fan, int),
         })
     if not gpus:
         raise ValueError("nvidia-smi 没有返回 GPU")
@@ -66,27 +74,38 @@ def main():
     if args.probe:
         try:
             for gpu in collect():
-                print(f"GPU {gpu['index']}: {gpu['model']} · {gpu['uuid']} · {gpu['memoryUsedMiB']}/{gpu['memoryTotalMiB']} MiB · {gpu['utilizationPercent']}% · {gpu['temperatureC']}°C")
+                print(f"GPU {gpu['index']}: {gpu['model']} · {gpu['uuid']} · {gpu['memoryUsedMiB']}/{gpu['memoryTotalMiB']} MiB · {gpu['utilizationPercent']}% · {gpu['temperatureC']}°C · {gpu['powerW']} W · fan {gpu['fanPercent']}%")
             return 0
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, OSError) as error:
             print(f"采集失败：{type(error).__name__}", file=sys.stderr)
             return 1
-    url = os.environ.get("RESEARCHHUB_URL", "").rstrip("/")
+    url = os.environ.get("RESEARCHHUB_URL", "http://127.0.0.1:" + os.environ.get("SERVER_PORT", "18080")).rstrip("/")
     token = os.environ.get("GPU_AGENT_TOKEN", "")
-    server_id = os.environ.get("GPU_SERVER_ID", "lab-gpu-01")
-    if not url.startswith("https://") and not url.startswith("http://127.0.0.1:"):
-        parser.error("RESEARCHHUB_URL 必须是可从服务器访问的 HTTPS 地址")
-    if len(token) < 32 or not server_id.replace("_", "").replace("-", "").isalnum():
+    server_id = os.environ.get("GPU_SERVER_ID", os.environ.get("GPU_REAL_SERVER_ID", "lab-gpu-01"))
+    parsed = urlsplit(url)
+    if (not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or (parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost", "::1")))):
+        parser.error("RESEARCHHUB_URL 必须是本机 HTTP 或可访问的 HTTPS 地址")
+    if len(token) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", server_id):
         parser.error("请配置至少 32 字符的 GPU_AGENT_TOKEN 与合法 GPU_SERVER_ID")
-    if args.interval < 15:
-        parser.error("--interval 不得小于 15 秒")
+    if not 15 <= args.interval <= 60:
+        parser.error("--interval 必须在 15～60 秒之间")
     while True:
         try:
             gpus = collect()
             send(url, token, server_id, gpus)
             print(f"{datetime.now().astimezone().isoformat(timespec='seconds')} 已上报 {len(gpus)} 张 GPU", flush=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, HTTPError, URLError, OSError, RuntimeError) as error:
-            print(f"采集/上报失败：{type(error).__name__}" + (f" HTTP {error.code}" if isinstance(error, HTTPError) else ""), file=sys.stderr, flush=True)
+            detail = ""
+            if isinstance(error, HTTPError):
+                detail = f" HTTP {error.code}"
+                try:
+                    code = json.loads(error.read(4096)).get("code", "")
+                    if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,80}", code):
+                        detail += " " + code
+                except (ValueError, OSError, AttributeError):
+                    pass
+            print(f"采集/上报失败：{type(error).__name__}" + detail, file=sys.stderr, flush=True)
             if args.once:
                 return 1
         if args.once:

@@ -13,6 +13,7 @@ import {
   Empty,
   Form,
   Input,
+  Image,
   Modal,
   Radio,
   Select,
@@ -41,6 +42,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, type User } from "../api";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import CommunityImageEditor from "./CommunityImageEditor";
+import CommentComposer from "./CommentComposer";
 import MarkdownContent from "./MarkdownContent";
 import CommunityPostPreview from "./CommunityPostPreview";
 import FriendActions from "../im/FriendActions";
@@ -67,6 +69,8 @@ export default function Community({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
   const mode = params.get("tab") || "latest";
   const postId = params.get("post");
+  const activePostId = useRef(postId);
+  activePostId.current = postId;
   const [items, setItems] = useState<Post[]>([]),
     [next, setNext] = useState(""),
     [loading, setLoading] = useState(true),
@@ -82,8 +86,9 @@ export default function Community({ user }: { user: User }) {
     [detailLoading, setDetailLoading] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]),
     [commentNext, setCommentNext] = useState(""),
-    [comment, setComment] = useState(""),
-    [commentBusy, setCommentBusy] = useState(false);
+    [replyTo, setReplyTo] = useState<Comment>(),
+    [commentBusy, setCommentBusy] = useState(false),
+    [commentPreviewOpen, setCommentPreviewOpen] = useState(false);
   const [member, setMember] = useState<Member>(),
     [common, setCommon] = useState<Member[]>([]),
     [members, setMembers] = useState<Member[] | null>(null);
@@ -210,7 +215,9 @@ export default function Community({ user }: { user: User }) {
   useEffect(() => {
     setComments([]);
     setCommentNext("");
-    setComment("");
+    setReplyTo(undefined);
+    setCommentBusy(false);
+    setCommentPreviewOpen(false);
     if (post && post.visibility === "PUBLIC" && !post.hidden) void loadComments(post.id);
   }, [post?.id, post?.visibility, post?.hidden]);
   /**
@@ -221,6 +228,8 @@ export default function Community({ user }: { user: User }) {
       const p = await api<{ items: Comment[]; nextCursor: string }>(
         `/posts/${id}/comments?after=${after || 0}`,
       );
+      // 用户可能在网络请求结束前切换笔记，不把旧评论写入新详情。
+      if (activePostId.current !== String(id)) return;
       setComments((old) =>
         append ? [...old, ...p.items.filter((c) => !old.some((x) => x.id === c.id))] : p.items,
       );
@@ -441,25 +450,13 @@ export default function Community({ user }: { user: User }) {
       setSaving(false);
     }
   }
-  /**
-   * 提交评论，成功后重新加载评论并同步计数。
-   */
-  async function sendComment() {
-    if (!post || !comment.trim()) return;
-    setCommentBusy(true);
+  /** 评论提交后重新读取当前笔记及讨论，避免同时有其他成员评论时计数落后。 */
+  async function commentPosted(id: number) {
+    await loadComments(id);
     try {
-      await api(`/posts/${post.id}/comments`, {
-        method: "POST",
-        body: JSON.stringify({ body: comment }),
-      });
-      setComment("");
-      await loadComments(post.id);
-      patch({ ...post, comments: post.comments + 1 });
-      message.success("评论已发布");
-    } catch (e) {
-      message.error((e as Error).message);
-    } finally {
-      setCommentBusy(false);
+      patch(await api<Post>(`/posts/${id}`));
+    } catch (error) {
+      if (activePostId.current === String(id)) message.error((error as Error).message);
     }
   }
   /**
@@ -692,7 +689,15 @@ export default function Community({ user }: { user: User }) {
           </Card>
         </aside>
       </div>
-      <Drawer width={960} title="笔记详情" open={!!postId} onClose={closePost} destroyOnClose>
+      <Drawer
+        width={960}
+        title="笔记详情"
+        open={!!postId}
+        onClose={closePost}
+        // 图片大图打开时，Esc 只用于关闭大图，避免同时退出评论所在的详情。
+        keyboard={!commentPreviewOpen}
+        destroyOnClose
+      >
         {detailLoading ? (
           <Spin />
         ) : detailError ? (
@@ -764,23 +769,15 @@ export default function Community({ user }: { user: User }) {
               {post.visibility === "PUBLIC" && !post.hidden && (
                 <section className="communityComments">
                   <Title level={4}>讨论 · {post.comments}</Title>
-                  <Input.TextArea
-                    aria-label="评论内容"
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    maxLength={4000}
-                    showCount
-                    rows={3}
-                    placeholder="补充你的经验，或提出一个具体问题"
+                  <CommentComposer
+                    key={post.id}
+                    postId={post.id}
+                    replyTo={replyTo}
+                    onCancelReply={() => setReplyTo(undefined)}
+                    onPosted={() => commentPosted(post.id)}
+                    onBusyChange={setCommentBusy}
+                    onPreviewChange={setCommentPreviewOpen}
                   />
-                  <Button
-                    type="primary"
-                    loading={commentBusy}
-                    disabled={!comment.trim()}
-                    onClick={sendComment}
-                  >
-                    发表评论
-                  </Button>
                   {comments.map((c) => (
                     <div className="communityComment" key={c.id}>
                       <div className="communityAuthor">
@@ -789,18 +786,27 @@ export default function Community({ user }: { user: User }) {
                           {c.author.name}
                         </Button>
                         <Text type="secondary">{beijing(c.createdAt)}</Text>
+                        <Button
+                          type="link"
+                          size="small"
+                          disabled={commentBusy}
+                          onClick={() => setReplyTo(c)}
+                        >
+                          回复
+                        </Button>
                         {(c.mine || user.role === "ADMIN") && (
                           <Button
                             type="link"
                             danger
+                            disabled={commentBusy}
                             onClick={() =>
                               setConfirm({
                                 title: "删除这条评论？",
                                 description: "删除后不再向成员展示。",
                                 run: async () => {
                                   await api(`/comments/${c.id}`, { method: "DELETE" });
-                                  await loadComments(post.id);
-                                  patch({ ...post, comments: Math.max(0, post.comments - 1) });
+                                  if (replyTo?.id === c.id) setReplyTo(undefined);
+                                  await commentPosted(post.id);
                                 },
                               })
                             }
@@ -809,7 +815,24 @@ export default function Community({ user }: { user: User }) {
                           </Button>
                         )}
                       </div>
-                      <p>{c.body}</p>
+                      <div className="communityCommentContent">
+                        {c.replyTo && (
+                          <Text type="secondary" className="communityCommentReply">
+                            回复{" "}
+                            {c.replyTo.name ? <strong>{c.replyTo.name}</strong> : "已不可用的评论"}
+                          </Text>
+                        )}
+                        {c.body && <p>{c.body}</p>}
+                        {!!c.images?.length && (
+                          <Image.PreviewGroup preview={{ onVisibleChange: setCommentPreviewOpen }}>
+                            <div className="communityCommentImages">
+                              {c.images.map((url, index) => (
+                                <Image key={url} src={url} alt={`评论图片 ${index + 1}`} />
+                              ))}
+                            </div>
+                          </Image.PreviewGroup>
+                        )}
+                      </div>
                     </div>
                   ))}
                   {commentNext && (

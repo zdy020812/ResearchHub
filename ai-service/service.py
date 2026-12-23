@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager
 import secrets
 from pathlib import Path
-from fastapi import FastAPI, Depends, Header
+from fastapi import FastAPI, Depends, Header, Body
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -52,3 +52,21 @@ def retrieve(body:Retrieve):
     except Exception:raise AiError('AI_SERVICE_UNAVAILABLE','向量检索暂不可用',True) from None
 @app.post('/cleanup')
 def cleanup(body:Cleanup):store.cleanup(body.documentId,body.generation);return {'ok':True}
+
+# 会议音频仅通过受 Worker 凭据保护的回环服务转写，汇总使用业务服务提供的当前模型配置。
+class MeetingSummary(BaseModel):
+    model: dict
+    transcript: list[dict]
+    startedMs: int
+    failedChunks: int = 0
+
+@app.post('/meeting/transcribe')
+def meeting_transcribe(trimStartMs: int, trimEndMs: int,
+                       audio: bytes = Body(media_type='application/octet-stream')):
+    from meeting_work import transcribe
+    return transcribe(audio, trimStartMs, trimEndMs)
+
+@app.post('/meeting/summarize')
+def meeting_summarize(body: MeetingSummary):
+    from meeting_work import summarize
+    return summarize(body.model, body.transcript, body.startedMs, body.failedChunks)

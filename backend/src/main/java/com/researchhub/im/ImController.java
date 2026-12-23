@@ -96,6 +96,76 @@ public class ImController {
     return service.send(auth.current(r), id, body);
   }
 
+  /** 批量删除当前用户自己可见的聊天记录。 */
+  @PostMapping("/conversations/{id}/delete-messages")
+  public Object hideMessages(
+    HttpServletRequest r,
+    @PathVariable long id,
+    @RequestBody ImService.Selection body
+  ) {
+    service.hideMessages(auth.current(r), id, body);
+    return Map.of("ok", true);
+  }
+
+  @GetMapping("/conversations/{id}/hidden-messages")
+  public Object hiddenMessages(HttpServletRequest r, @PathVariable long id) {
+    return service.hiddenMessages(auth.current(r), id);
+  }
+
+  /** 撤回原消息，由服务端校验发送者和两分钟有效期。 */
+  @PostMapping("/conversations/{id}/messages/{message}/recall")
+  public Object recall(HttpServletRequest r, @PathVariable long id, @PathVariable long message) {
+    return service.recall(auth.current(r), id, message);
+  }
+
+  /** 仅在发送者点击重新编辑时读取原文字，避免撤回内容进入常规消息缓存。 */
+  @GetMapping("/conversations/{id}/messages/{message}/reedit")
+  public ResponseEntity<Map<String, Object>> recalledText(
+    HttpServletRequest r,
+    @PathVariable long id,
+    @PathVariable long message
+  ) {
+    return ResponseEntity.ok()
+      .cacheControl(CacheControl.noStore())
+      .body(service.recalledText(auth.current(r), id, message));
+  }
+
+  /** 通知只触发刷新，具体删除及撤回编号由授权接口提供。 */
+  @GetMapping("/conversations/{id}/message-changes")
+  public Object messageChanges(HttpServletRequest r, @PathVariable long id) {
+    return service.messageChanges(auth.current(r), id);
+  }
+
+  /** 转发请求由服务端重新检查原会话、目标会话及每一条消息的可见性。 */
+  @PostMapping("/conversations/{id}/forward")
+  public Object forward(
+    HttpServletRequest r,
+    @PathVariable long id,
+    @RequestBody ImService.Forward body
+  ) {
+    return service.forward(auth.current(r), id, body);
+  }
+
+  /** 合并记录详情不在普通消息列表重复下载，点击卡片时按目标会话鉴权读取。 */
+  @GetMapping("/merged-messages/{message}")
+  public Object mergedDetail(HttpServletRequest r, @PathVariable long message) {
+    return service.mergedDetail(auth.current(r), message);
+  }
+
+  /** 合并图片使用卡片编号及条目位置访问，沿用普通聊天图片的无缓存响应。 */
+  @GetMapping("/merged-messages/{message}/images/{position}")
+  public ResponseEntity<Resource> mergedImage(
+    HttpServletRequest r,
+    @PathVariable long message,
+    @PathVariable int position
+  ) {
+    return ResponseEntity.ok()
+      .contentType(MediaType.IMAGE_PNG)
+      .cacheControl(CacheControl.noStore())
+      .header("X-Content-Type-Options", "nosniff")
+      .body(images.mergedContent(auth.current(r), message, position));
+  }
+
   /** 提交已阅读的最大消息序号，供对方展示已读回执并更新未读统计。 */
   @PostMapping("/conversations/{id}/read")
   public Object read(
@@ -135,9 +205,10 @@ public class ImController {
     HttpServletRequest r,
     @PathVariable long id,
     @RequestParam String clientKey,
+    @RequestParam(required = false) Long quoteId,
     @RequestPart("file") MultipartFile file
   ) {
-    return images.send(auth.current(r), id, clientKey, file);
+    return images.send(auth.current(r), id, clientKey, file, quoteId);
   }
 
   /** 图片与消息历史采用相同的会话成员权限，禁止公开缓存。 */

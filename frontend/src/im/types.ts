@@ -14,12 +14,13 @@ export type Relation = {
   updatedAt: string | null;
   conversationId: number | null;
 };
-export type Kind = "TEXT" | "IMAGE" | "DOCUMENT" | "POST" | "CALL";
+export type Kind = "TEXT" | "IMAGE" | "DOCUMENT" | "POST" | "CALL" | "MERGED";
 export type Source = { id: number; title: string };
 /** 服务端生成的通话结果，用阅读者的实际参与状态区分未接来电与已通话。 */
 export type CallMode = "AUDIO" | "VIDEO";
 
 export type CallSummary = {
+  hasMinutes?: boolean;
   mode?: CallMode;
   screenShared?: boolean;
   id: number;
@@ -32,6 +33,31 @@ export type CallSummary = {
   otherDeclined: boolean;
   participantCount: number;
 };
+/** 引用卡片只包含原消息的短摘要，权限失效时仅返回消息编号。 */
+export type MessageQuote = {
+  id: number;
+  senderName?: string;
+  kind?: Kind;
+  text?: string;
+  unavailable?: boolean;
+};
+/** 卡片摘要与详情分别读取；普通聊天同步只携带前三条摘要。 */
+export type MergedSummary = {
+  count: number;
+  preview: { senderName: string; text: string }[];
+};
+export type MergedItem = {
+  position: number;
+  senderName: string;
+  senderAvatar?: string | null;
+  sentAt: string;
+  kind: "TEXT" | "IMAGE" | "DOCUMENT" | "POST";
+  text?: string;
+  imageUrl?: string;
+  share?: Source | null;
+};
+/** 提及使用 UTF-16 范围，服务端保存目标成员编号，转发普通文字时不会自动生成新的提醒。 */
+export type Mention = { userId: number; start: number; end: number };
 export type ChatMessage = {
   id: number;
   seq: number;
@@ -41,9 +67,14 @@ export type ChatMessage = {
   created_at: string;
   sender?: Member;
   text?: string;
+  mentions?: Mention[];
   imageUrl?: string;
   share?: Source | null;
   call?: CallSummary;
+  quote?: MessageQuote;
+  forwarded?: boolean;
+  recalled?: boolean;
+  merged?: MergedSummary;
 };
 /** 群聊使用会话编号定位，群主身份与资料修订号由后端返回。 */
 export type Group = {
@@ -65,6 +96,7 @@ type ConversationBase = {
   joinedSeq?: number;
   peerReadSeq: number;
   unread: number;
+  mentionCount?: number;
   pinned: boolean;
   muted: boolean;
   updatedAt: string;
@@ -73,7 +105,19 @@ type ConversationBase = {
 export type Conversation = ConversationBase &
   ({ type?: "DIRECT"; member: Member } | { type: "GROUP"; group: Group });
 export type Overview = { relations: Relation[]; conversations: Conversation[] };
-export type Badge = { unread: number; requests: number };
+export type MentionNotice = {
+  messageId: number;
+  conversationId: number;
+  seq: number;
+  groupName: string;
+  senderName: string;
+};
+export type Badge = {
+  unread: number;
+  requests: number;
+  mentions?: number;
+  mentionNotices?: MentionNotice[];
+};
 
 /** 通话时长超过一小时则补充小时部分，列表摘要与聊天气泡使用同一文案。 */
 export function callRecordText(call: CallSummary) {
@@ -106,18 +150,24 @@ export function callRecordText(call: CallSummary) {
 
 export function previewText(message: ChatMessage | null) {
   if (!message) return "暂无消息";
+  if (message.recalled) return "撤回了一条消息";
   if (message.kind === "TEXT") return message.text || "";
   if (message.kind === "IMAGE") return "[图片]";
+  if (message.kind === "MERGED") return `[聊天记录] ${message.merged?.count ?? 0} 条`;
   if (message.kind === "CALL") return message.call ? callRecordText(message.call) : "语音通话记录";
   return message.share
     ? `[${message.kind === "DOCUMENT" ? "公开文档" : "社区笔记"}] ${message.share.title}`
     : "[分享已失效]";
 }
 
-export const chatTime = (value: string) =>
+/** 服务端的无时区时间按 UTC 解析，显示时间和撤回期限共用同一个转换规则。 */
+export const chatEpoch = (value: string) =>
   new Date(
     value.endsWith("Z") || /[+-]\d\d:\d\d$/.test(value) ? value : value.replace(" ", "T") + "Z",
-  ).toLocaleString("zh-CN", {
+  ).getTime();
+
+export const chatTime = (value: string) =>
+  new Date(chatEpoch(value)).toLocaleString("zh-CN", {
     timeZone: "Asia/Shanghai",
     month: "2-digit",
     day: "2-digit",

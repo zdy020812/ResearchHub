@@ -30,7 +30,7 @@ public class GpuResources implements ApplicationRunner {
   final JdbcTemplate db;
   final GpuClock clock;
   final String ns;
-  final boolean bootstrap;
+  final boolean bootstrap, realOnly;
 
   /**
    * 构造器：由 Spring 注入下面声明的依赖与配置；保存引用，供本类的方法协作使用。
@@ -40,13 +40,15 @@ public class GpuResources implements ApplicationRunner {
     JdbcTemplate db,
     GpuClock clock,
     @Value("${app.redis-prefix}") String ns,
-    @Value("${app.gpu-demo-enabled:true}") boolean bootstrap
+    @Value("${app.gpu-demo-enabled:true}") boolean bootstrap,
+    @Value("${app.gpu-real-only:false}") boolean realOnly
   ) {
     this.bookings = bookings;
     this.db = db;
     this.clock = clock;
     this.ns = ns;
     this.bootstrap = bootstrap;
+    this.realOnly = realOnly;
   }
 
   /**
@@ -56,6 +58,7 @@ public class GpuResources implements ApplicationRunner {
   public void run(ApplicationArguments args) {
     if (
       bootstrap &&
+      !realOnly &&
       !Arrays.stream(args.getSourceArgs()).anyMatch(
         a ->
           a.startsWith("--init-admin=") ||
@@ -69,6 +72,7 @@ public class GpuResources implements ApplicationRunner {
    * 按配置初始化一台模拟服务器与五张卡，不连接真实实验室机器。
    */
   public void seedDemo() {
+    if (realOnly) return;
     bookings.locked(() -> {
       db.update(
         "INSERT IGNORE INTO gpu_server(namespace,id,name,source) VALUES(?,'demo-5090','五卡实验服务器（模拟）','MOCK')",
@@ -107,7 +111,7 @@ public class GpuResources implements ApplicationRunner {
    */
   public List<Map<String, Object>> servers() {
     return db.query(
-      "SELECT * FROM gpu_server WHERE namespace=? ORDER BY source,id",
+      "SELECT * FROM gpu_server WHERE namespace=? AND (?=FALSE OR source='REAL') ORDER BY source,id",
       (r, n) -> {
         var s = new LinkedHashMap<String, Object>();
         for (String k : List.of("id", "name", "source", "enabled", "scenario", "generation"))
@@ -115,7 +119,8 @@ public class GpuResources implements ApplicationRunner {
         s.put("scenario_at", r.getTimestamp("scenario_at").toInstant());
         return s;
       },
-      ns
+      ns,
+      realOnly
     );
   }
 
@@ -180,12 +185,13 @@ public class GpuResources implements ApplicationRunner {
     ) throw bad();
     return bookings.locked(() -> {
       if (
-        db.queryForObject(
-          "SELECT COUNT(*) FROM gpu_server WHERE namespace=? AND id=? AND source='REAL'",
-          Integer.class,
-          ns,
-          server
-        ) != 1
+        db
+          .queryForList(
+            "SELECT id FROM gpu_server WHERE namespace=? AND id=? AND source='REAL' FOR UPDATE",
+            ns,
+            server
+          )
+          .isEmpty()
       ) throw new ApiException(400, "GPU_SERVER_REQUIRED", "请先登记真实服务器");
       if (
         db.queryForObject(
@@ -241,7 +247,12 @@ public class GpuResources implements ApplicationRunner {
    */
   Map<String, Object> device(String id) {
     return db
-      .queryForList("SELECT * FROM gpu_device WHERE namespace=? AND id=?", ns, id)
+      .queryForList(
+        "SELECT d.* FROM gpu_device d JOIN gpu_server s ON s.namespace=d.namespace AND s.id=d.server_id WHERE d.namespace=? AND d.id=? AND (?=FALSE OR s.source='REAL')",
+        ns,
+        id,
+        realOnly
+      )
       .stream()
       .findFirst()
       .orElseThrow(() -> new ApiException(404, "GPU_NOT_FOUND", "显卡不存在"));
@@ -427,6 +438,7 @@ public class GpuResources implements ApplicationRunner {
       var rows = db.queryForList("SELECT * FROM gpu_slot WHERE namespace=? AND id=?", ns, slot);
       if (rows.isEmpty()) throw new ApiException(404, "SLOT_NOT_FOUND", "时段不存在");
       var s = rows.get(0);
+      device((String) s.get("device_id"));
       if (s.get("status").equals("BOOKED")) throw new ApiException(
         409,
         "SLOT_BOOKED",
@@ -453,6 +465,7 @@ public class GpuResources implements ApplicationRunner {
    */
   public void scenario(User user, String value, String request) {
     bookings.admin(user);
+    if (realOnly) throw new ApiException(403, "GPU_DEMO_DISABLED", "已启用真实 GPU 模式");
     if (value == null || !SCENARIOS.contains(value)) throw bad();
     bookings.locked(() -> {
       db.update(

@@ -6,6 +6,8 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
+  Dropdown,
   Empty,
   Image,
   Input,
@@ -15,6 +17,7 @@ import {
   Tag,
   Typography,
   message,
+  type MenuProps,
 } from "antd";
 import {
   FileTextOutlined,
@@ -30,16 +33,30 @@ import {
   SettingOutlined,
   PhoneOutlined,
   VideoCameraOutlined,
+  CopyOutlined,
+  RollbackOutlined,
+  UndoOutlined,
+  DeleteOutlined,
+  ExportOutlined,
+  MoreOutlined,
+  CheckSquareOutlined,
+  CloseOutlined,
 } from "@ant-design/icons";
 import { api, type User } from "../api";
 import Preview from "../library/Preview";
 import FriendActions from "./FriendActions";
+import ForwardDialog from "./ForwardDialog";
+import { MergedRecordCard, MergedRecordDetail } from "./MergedRecord";
+import MentionInput, { MentionText } from "./MentionInput";
+import { MeetingMinutesDialog } from "./MeetingMinutes";
+import type { TextAreaRef } from "antd/es/input/TextArea";
 import { useVoiceCalls } from "./VoiceCalls";
 import GroupCallPicker from "./GroupCallPicker";
 import MemberProfile, { MemberAvatarButton } from "./MemberProfile";
 import { CreateGroupDialog, GroupAvatar, GroupSettings } from "./GroupDialogs";
 import {
   chatTime,
+  chatEpoch,
   callRecordText,
   type CallMode,
   imChanged,
@@ -49,6 +66,7 @@ import {
   type Conversation,
   type Kind,
   type Member,
+  type Mention,
   type Overview,
   type Relation,
   type Source,
@@ -62,6 +80,8 @@ type Pending = {
   kind: Kind;
   body: string;
   file?: File;
+  quoteId?: number;
+  mentions?: Mention[];
   state: "sending" | "failed";
 };
 const pageSize = 50;
@@ -95,6 +115,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
   const [olderBusy, setOlderBusy] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [draft, setDraft] = useState("");
+  const [draftMentions, setDraftMentions] = useState<Mention[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [historySearch, setHistorySearch] = useState<string>();
@@ -104,6 +125,40 @@ export default function MessageCenter({ user, connected }: { user: User; connect
   const [shareItems, setShareItems] = useState<Source[]>([]);
   const [shareBusy, setShareBusy] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<number>();
+  const [quoteTo, setQuoteTo] = useState<ChatMessage>();
+  // 请求返回时可能已经开始填写其他内容，以当前编辑状态判断是否需要确认替换草稿。
+  const editorRef = useRef({ draft, quoteTo });
+  editorRef.current = { draft, quoteTo };
+  const reeditAttempt = useRef(0);
+  // undefined 表示普通聊天；空 Map 表示已进入多选，但暂未勾选消息。
+  const [selection, setSelection] = useState<Map<number, ChatMessage>>();
+  const [forwarding, setForwarding] = useState<{
+    sourceId: number;
+    messages: ChatMessage[];
+    merge: boolean;
+  }>();
+  const [mergedDetailId, setMergedDetailId] = useState<number>();
+  const [meetingDetailId, setMeetingDetailId] = useState<number>();
+  const hidden = useRef(new Set<number>());
+  // 记录已撤回的编号，避免迟到的发送确认和历史分页恢复原正文。
+  const recalled = useRef(new Set<number>());
+  const [recallClock, setRecallClock] = useState(Date.now);
+
+  // 只在下一条消息到达撤回期限时触发刷新，避免每秒重新渲染聊天与正在打开的菜单。
+  useEffect(() => {
+    const now = Date.now();
+    const deadlines = [...list, ...searchResults]
+      .filter((item) => item.sender_id === user.id && !item.recalled && item.kind !== "CALL")
+      .map((item) => chatEpoch(item.created_at) + 120_000)
+      .filter((deadline) => deadline > now);
+    if (!deadlines.length) return;
+    const timer = window.setTimeout(
+      () => setRecallClock(Date.now()),
+      Math.min(...deadlines) - now + 5,
+    );
+    return () => window.clearTimeout(timer);
+  }, [list, searchResults, recallClock, user.id]);
+  const messageInput = useRef<TextAreaRef>(null);
   const history = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const syncCurrent = useRef<() => void>(() => {});
@@ -164,6 +219,40 @@ export default function MessageCenter({ user, connected }: { user: User; connect
     });
   }
 
+  /** 已删除的记录仅对本人隐藏，撤回的记录保留提示；旧响应也必须经过状态检查。 */
+  function visibleMessages(messages: ChatMessage[]) {
+    return messages
+      .filter((item) => !hidden.current.has(item.id))
+      .map((item) => {
+        if (item.recalled || recalled.current.has(item.id)) {
+          const { id, seq, sender_id, client_key, kind, created_at, sender } = item;
+          return { id, seq, sender_id, client_key, kind, created_at, sender, recalled: true };
+        }
+        if (
+          item.quote &&
+          (hidden.current.has(item.quote.id) || recalled.current.has(item.quote.id))
+        )
+          return { ...item, quote: { id: item.quote.id, unavailable: true } };
+        return item;
+      });
+  }
+
+  /** 旧消息状态变化会影响正文、搜索结果、引用草稿及正在打开的记录详情。 */
+  function applyChanges(deleted: number[], withdrawn: number[]) {
+    const newHidden = deleted.filter((id) => !hidden.current.has(id));
+    const newRecalled = withdrawn.filter((id) => !recalled.current.has(id));
+    if (!newHidden.length && !newRecalled.length) return;
+    newHidden.forEach((id) => hidden.current.add(id));
+    newRecalled.forEach((id) => recalled.current.add(id));
+    const unavailable = (id: number) => hidden.current.has(id) || recalled.current.has(id);
+    setList((old) => visibleMessages(old));
+    setSearchResults((old) => visibleMessages(old).filter((item) => !item.recalled));
+    setQuoteTo((old) => (old && unavailable(old.id) ? undefined : old));
+    setMergedDetailId((old) => (old !== undefined && unavailable(old) ? undefined : old));
+    setSelection((old) => old && new Map([...old].filter(([id]) => !unavailable(id))));
+    setForwarding((old) => (old?.messages.some((item) => unavailable(item.id)) ? undefined : old));
+  }
+
   // 每次切换会话建立独立请求周期，旧会话的迟到响应不会覆盖当前聊天窗口。
   useEffect(() => {
     setList([]);
@@ -175,6 +264,15 @@ export default function MessageCenter({ user, connected }: { user: User; connect
     setSearchInput("");
     setSearchResults([]);
     setDraft("");
+    setDraftMentions([]);
+    setQuoteTo(undefined);
+    reeditAttempt.current += 1;
+    setSelection(undefined);
+    setForwarding(undefined);
+    setMergedDetailId(undefined);
+    setMeetingDetailId(undefined);
+    hidden.current = new Set<number>();
+    recalled.current = new Set<number>();
     cursor.current = 0;
     if (!activeId) {
       syncCurrent.current = () => {};
@@ -195,12 +293,18 @@ export default function MessageCenter({ user, connected }: { user: User; connect
       }
       inFlight = true;
       try {
+        // 已有消息发生删除或撤回时序号不会改变，先同步状态，再按游标补拉新消息。
+        const changes = await api<{ hidden: number[]; recalled: number[] }>(
+          `/im/conversations/${activeId}/message-changes`,
+        );
+        if (!alive) return;
+        applyChanges(changes.hidden, changes.recalled);
         if (!initialized) {
           const latest = await api<ChatMessage[]>(
             `/im/conversations/${activeId}/messages?size=${pageSize}`,
           );
           if (!alive) return;
-          setList((old) => mergeMessages(old, latest));
+          setList((old) => visibleMessages(mergeMessages(old, latest)));
           setHasOlder(latest.length === pageSize);
           cursor.current = latest.at(-1)?.seq || 0;
           initialized = true;
@@ -218,7 +322,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
               cursor.current = more.at(-1)!.seq;
               received = true;
               const batch = more;
-              setList((old) => mergeMessages(old, batch));
+              setList((old) => visibleMessages(mergeMessages(old, batch)));
             }
           } while (more.length === pageSize);
           if (received && !searchRef.current) scrollBottom();
@@ -256,6 +360,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
     void sync();
     return () => {
       alive = false;
+      reeditAttempt.current += 1;
       syncCurrent.current = () => {};
       window.removeEventListener(IM_CHANGED, listener);
       document.removeEventListener("visibilitychange", listener);
@@ -280,7 +385,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
       const height = container?.scrollHeight || 0;
       const top = container?.scrollTop || 0;
       setHasOlder(old.length === pageSize);
-      setList((current) => mergeMessages(current, old));
+      setList((current) => visibleMessages(mergeMessages(current, old)));
       requestAnimationFrame(() => {
         if (container) container.scrollTop = top + container.scrollHeight - height;
       });
@@ -312,6 +417,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
         const form = new FormData();
         form.append("file", item.file);
         form.append("clientKey", item.key);
+        if (item.quoteId !== undefined) form.append("quoteId", String(item.quoteId));
         result = await api<ChatMessage>(`/im/conversations/${item.conversation}/images`, {
           method: "POST",
           body: form,
@@ -319,12 +425,18 @@ export default function MessageCenter({ user, connected }: { user: User; connect
       } else {
         result = await api<ChatMessage>(`/im/conversations/${item.conversation}/messages`, {
           method: "POST",
-          body: JSON.stringify({ clientKey: item.key, kind: item.kind, body: item.body }),
+          body: JSON.stringify({
+            clientKey: item.key,
+            kind: item.kind,
+            body: item.body,
+            quoteId: item.quoteId,
+            mentions: item.mentions,
+          }),
         });
       }
       setPending((old) => old.filter((p) => p.key !== item.key));
       if (currentId.current === item.conversation) {
-        setList((old) => mergeMessages(old, [result]));
+        setList((old) => visibleMessages(mergeMessages(old, [result])));
         scrollBottom();
       }
       imChanged();
@@ -334,7 +446,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
     }
   }
 
-  function send(kind: Kind, body: string, file?: File) {
+  function send(kind: Kind, body: string, file?: File, mentions?: Mention[]) {
     if (!active?.canSend || (!body.trim() && kind !== "IMAGE")) return;
     void transmit({
       key: crypto.randomUUID(),
@@ -342,14 +454,28 @@ export default function MessageCenter({ user, connected }: { user: User; connect
       kind,
       body,
       file,
+      quoteId: quoteTo?.id,
+      mentions,
       state: "sending",
     });
+    setQuoteTo(undefined);
   }
 
   function sendText() {
     if (!draft.trim() || !active?.canSend) return;
-    send("TEXT", draft.trim());
+    const body = draft.trim();
+    const leading = draft.length - draft.trimStart().length;
+    // 去除首尾空白后，将提及范围换算成实际发送正文的偏移。
+    const mentions = draftMentions
+      .filter((mention) => mention.start >= leading && mention.end <= leading + body.length)
+      .map((mention) => ({
+        ...mention,
+        start: mention.start - leading,
+        end: mention.end - leading,
+      }));
+    send("TEXT", body, undefined, mentions);
     setDraft("");
+    setDraftMentions([]);
   }
 
   /** 搜索结果独立于普通聊天历史，退出搜索后继续按正常消息游标同步。 */
@@ -370,7 +496,9 @@ export default function MessageCenter({ user, connected }: { user: User; connect
         `/im/conversations/${id}/messages?search=${encodeURIComponent(query)}&size=${pageSize}${prior}`,
       );
       if (currentId.current !== id) return;
-      setSearchResults((old) => (more ? mergeMessages(old, rows) : rows));
+      setSearchResults((old) =>
+        visibleMessages(more ? mergeMessages(old, rows) : rows).filter((item) => !item.recalled),
+      );
       setSearchOlder(rows.length === pageSize);
     } catch (e) {
       message.error((e as Error).message);
@@ -480,11 +608,267 @@ export default function MessageCenter({ user, connected }: { user: User; connect
     );
   }
 
+  /** 复制单张图片时写入 PNG 到剪贴板；文字和多选使用可读摘要，保留原文字换行。 */
+  async function copyMessages(items: ChatMessage[]) {
+    if (!items.length) return;
+    try {
+      if (items.length === 1 && items[0].kind === "IMAGE") {
+        const url = items[0].imageUrl;
+        if (
+          !url ||
+          !/^\/api\/im\/images\/\d+$/.test(url) ||
+          typeof ClipboardItem === "undefined" ||
+          !navigator.clipboard?.write
+        ) {
+          throw new Error("当前浏览器不支持复制图片");
+        }
+        // 将 Blob Promise 直接交给 ClipboardItem，兼容需要保留点击授权的浏览器。
+        const png = fetch(url, { credentials: "same-origin" }).then((response) => {
+          if (!response.ok) throw new Error("图片已无法访问");
+          return response.blob();
+        });
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      } else {
+        if (!navigator.clipboard?.writeText) throw new Error("当前浏览器不支持剪贴板复制");
+        await navigator.clipboard.writeText(items.map(previewText).join("\n"));
+      }
+      message.success("已复制");
+    } catch (error) {
+      message.error((error as Error).message || "复制失败");
+    }
+  }
+
+  function quoteMessage(item: ChatMessage) {
+    if (!active?.canSend) return;
+    setQuoteTo(item);
+    if (historySearch) void findHistory("");
+    requestAnimationFrame(() => messageInput.current?.focus());
+  }
+
+  function toggleMessage(item: ChatMessage) {
+    setSelection((old) => {
+      const next = new Map(old || []);
+      if (next.has(item.id)) next.delete(item.id);
+      else if (next.size < 50) next.set(item.id, item);
+      return next;
+    });
+  }
+
+  function startForward(items: ChatMessage[], merge = false) {
+    if (!activeId || !items.length) return;
+    if (items.some((m) => m.kind === "CALL")) {
+      message.info("通话记录不支持转发，请取消勾选");
+      return;
+    }
+    if (merge && items.length < 2) return;
+    setForwarding({ sourceId: activeId, messages: items, merge });
+  }
+
+  /** 删除仅对当前账号生效，并由服务端持久化。其他成员的聊天记录仍可正常读取。 */
+  function deleteMessages(items: ChatMessage[]) {
+    if (!activeId || !items.length) return;
+    const id = activeId;
+    const ids = items.map((m) => m.id);
+    Modal.confirm({
+      title: items.length === 1 ? "删除这条消息？" : `删除选中的 ${items.length} 条消息？`,
+      content: "删除后将从你自己的聊天记录中移除。",
+      okText: "删除",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await api(`/im/conversations/${id}/delete-messages`, {
+            method: "POST",
+            body: JSON.stringify({ messageIds: ids }),
+          });
+          if (currentId.current === id) {
+            applyChanges(ids, []);
+            setSelection(undefined);
+          }
+          imChanged();
+          message.success("消息已删除");
+        } catch (error) {
+          message.error((error as Error).message);
+          throw error;
+        }
+      },
+    });
+  }
+
+  /** 前端提供随时间更新的操作入口，最终是否能撤回由服务端进行严格校验。 */
+  function canRecall(item: ChatMessage, time: number) {
+    return (
+      item.sender_id === user.id &&
+      !item.recalled &&
+      item.kind !== "CALL" &&
+      time < chatEpoch(item.created_at) + 120_000
+    );
+  }
+
+  async function recallMessage(item: ChatMessage) {
+    if (!activeId || !canRecall(item, Date.now())) {
+      message.info("消息发送已超过2分钟，无法撤回");
+      return;
+    }
+    const id = activeId;
+    try {
+      await api(`/im/conversations/${id}/messages/${item.id}/recall`, { method: "POST" });
+      if (currentId.current === id) applyChanges([], [item.id]);
+      imChanged();
+      message.success("消息已撤回");
+    } catch (error) {
+      message.error((error as Error).message);
+    }
+  }
+
+  /**
+   * 发送者主动点击后才请求原文字。撤回提示继续保留，重新编辑只恢复输入框，
+   * 用户修改并发送时仍由普通发送流程分配新消息编号和发送时间。
+   */
+  async function reeditMessage(item: ChatMessage) {
+    if (!active?.canSend || !item.recalled || item.kind !== "TEXT" || item.sender_id !== user.id)
+      return;
+    const id = active.id;
+    const attempt = ++reeditAttempt.current;
+    // 用户切换会话、删除消息或再次选择其他撤回记录时，忽略失效的异步结果。
+    const canFill = () =>
+      currentId.current === id &&
+      activeRef.current?.canSend &&
+      attempt === reeditAttempt.current &&
+      !hidden.current.has(item.id);
+    try {
+      const result = await api<{ text: string; mentions?: Mention[] }>(
+        `/im/conversations/${id}/messages/${item.id}/reedit`,
+      );
+      if (!canFill()) return;
+      const focusEditor = () => {
+        requestAnimationFrame(() => {
+          if (canFill()) messageInput.current?.focus({ cursor: "end" });
+        });
+      };
+      const fill = () => {
+        if (!canFill()) return false;
+        setDraft(result.text);
+        setDraftMentions(result.mentions || []);
+        setQuoteTo(undefined);
+        setSelection(undefined);
+        return true;
+      };
+      const { draft: currentDraft, quoteTo: currentQuote } = editorRef.current;
+      if ((currentDraft && currentDraft !== result.text) || currentQuote) {
+        let applied = false;
+        Modal.confirm({
+          title: "替换当前草稿？",
+          content: "重新编辑将原消息填入输入框，替换当前尚未发送的内容。",
+          okText: "替换",
+          cancelText: "取消",
+          onOk: () => {
+            applied = fill();
+          },
+          // 等弹窗关闭并完成焦点恢复后，再将光标放到文字末尾，避免后续输入被弹窗截获。
+          afterClose: () => {
+            if (applied) focusEditor();
+          },
+        });
+      } else if (fill()) {
+        focusEditor();
+      }
+    } catch (error) {
+      if (canFill()) message.error((error as Error).message);
+    }
+  }
+
+  /** 右键菜单和可见的更多按钮使用同一组操作，手机端也能直接打开。 */
+  function actionMenu(item: ChatMessage): MenuProps {
+    const items: MenuProps["items"] = item.recalled
+      ? []
+      : [
+          { key: "copy", icon: <CopyOutlined />, label: "复制" },
+          { key: "quote", icon: <RollbackOutlined />, label: "引用", disabled: !active?.canSend },
+          {
+            key: "forward",
+            icon: <ExportOutlined />,
+            label: "转发",
+            disabled: item.kind === "CALL",
+          },
+          { key: "select", icon: <CheckSquareOutlined />, label: "多选" },
+          ...(canRecall(item, Date.now())
+            ? [{ key: "recall", icon: <UndoOutlined />, label: "撤回" }]
+            : []),
+          { type: "divider" },
+        ];
+    items.push({ key: "delete", icon: <DeleteOutlined />, label: "删除", danger: true });
+    return {
+      items,
+      onClick: ({ key, domEvent }) => {
+        domEvent.stopPropagation();
+        if (key === "copy") void copyMessages([item]);
+        else if (key === "quote") quoteMessage(item);
+        else if (key === "forward") startForward([item]);
+        else if (key === "select") setSelection(new Map([[item.id, item]]));
+        else if (key === "recall") void recallMessage(item);
+        else if (key === "delete") deleteMessages([item]);
+      },
+    };
+  }
+
+  function senderName(item: ChatMessage) {
+    return item.sender_id === user.id
+      ? "我"
+      : item.sender?.name || (active?.type !== "GROUP" ? active?.member.name : undefined) || "成员";
+  }
+
   /** 根据消息类型展示文本、受控图片或公开资料卡片，已读状态使用对方的阅读游标。 */
   function bubble(m: ChatMessage) {
     const mine = m.sender_id === user.id;
+    // 撤回提示在双方和群成员的历史中占据相同消息位置，且不可再引用或转发。
+    if (m.recalled) {
+      return (
+        <div className="imMessageRow imRecallRow" key={m.seq}>
+          <Dropdown menu={actionMenu(m)} trigger={["contextMenu"]} disabled={!!selection}>
+            <span className="imRecallNotice">
+              {mine ? "你撤回了一条消息" : `${senderName(m)} 撤回了一条消息`}
+            </span>
+          </Dropdown>
+          {/* 只有本人已撤回的文字才有恢复入口，其他成员和非文字消息仅显示撤回提示。 */}
+          {mine && m.kind === "TEXT" && active?.canSend && !selection && (
+            <Button
+              type="link"
+              size="small"
+              className="imRecallEdit"
+              onClick={() => void reeditMessage(m)}
+            >
+              重新编辑
+            </Button>
+          )}
+          {!selection && (
+            <Dropdown menu={actionMenu(m)} trigger={["click"]}>
+              <Button
+                type="text"
+                size="small"
+                icon={<MoreOutlined />}
+                aria-label={`消息操作 ${m.seq}`}
+                className="imMessageMore"
+              />
+            </Dropdown>
+          )}
+        </div>
+      );
+    }
     return (
-      <div className={`imMessageRow${mine ? " imMessageMine" : ""}`} key={m.seq}>
+      <div
+        className={`imMessageRow${mine ? " imMessageMine" : ""}${selection ? " imMessageSelecting" : ""}${selection?.has(m.id) ? " imMessageSelected" : ""}`}
+        key={m.seq}
+      >
+        {selection && (
+          <Checkbox
+            className="imMessageCheckbox"
+            aria-label={`选择消息 ${m.seq}`}
+            checked={selection.has(m.id)}
+            disabled={!selection.has(m.id) && selection.size >= 50}
+            onChange={() => toggleMessage(m)}
+          />
+        )}
         <Text type="secondary" className="imMessageTime">
           {active?.type === "GROUP" && !mine && m.sender && (
             <span className="imGroupSender">
@@ -498,36 +882,89 @@ export default function MessageCenter({ user, connected }: { user: User; connect
           )}{" "}
           {chatTime(m.created_at)}
         </Text>
-        <div className="imBubble">
-          {m.kind === "TEXT" ? (
-            <span className="imText">{m.text}</span>
-          ) : m.kind === "CALL" ? (
-            <span
-              className={`imCallRecord${m.call?.missed || m.call?.declined ? " imCallRecordMissed" : ""}`}
+        <div className="imBubbleLine">
+          <Dropdown menu={actionMenu(m)} trigger={["contextMenu"]} disabled={!!selection}>
+            <div
+              className="imBubble"
+              onClickCapture={(event) => {
+                if (selection) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  toggleMessage(m);
+                }
+              }}
             >
-              {m.call?.mode === "VIDEO" ? <VideoCameraOutlined /> : <PhoneOutlined />}{" "}
-              {m.call ? callRecordText(m.call) : "通话记录"}
-            </span>
-          ) : m.kind === "IMAGE" && m.imageUrl && /^\/api\/im\/images\/\d+$/.test(m.imageUrl) ? (
-            <Image src={m.imageUrl} alt="聊天图片" className="imImage" />
-          ) : m.share ? (
-            <Button
-              className="imShare"
-              icon={<FileTextOutlined />}
-              onClick={() =>
-                m.kind === "DOCUMENT"
-                  ? setPreviewDoc(m.share!.id)
-                  : navigate(`/community?tab=latest&post=${m.share!.id}`)
-              }
-            >
-              <span>
-                <Text type="secondary">{m.kind === "DOCUMENT" ? "公开文档" : "社区笔记"}</Text>
-                <br />
-                {m.share.title}
-              </span>
-            </Button>
-          ) : (
-            <Text type="secondary">该分享已不可访问</Text>
+              {m.forwarded && m.kind !== "MERGED" && <div className="imForwardLabel">转发消息</div>}
+              {m.kind === "TEXT" ? (
+                <MentionText text={m.text || ""} mentions={m.mentions} userId={user.id} />
+              ) : m.kind === "MERGED" ? (
+                <MergedRecordCard summary={m.merged} onOpen={() => setMergedDetailId(m.id)} />
+              ) : m.kind === "CALL" ? (
+                <div>
+                  <span
+                    className={`imCallRecord${m.call?.missed || m.call?.declined ? " imCallRecordMissed" : ""}`}
+                  >
+                    {m.call?.mode === "VIDEO" ? <VideoCameraOutlined /> : <PhoneOutlined />}{" "}
+                    {m.call ? callRecordText(m.call) : "通话记录"}
+                  </span>
+                  {m.call?.hasMinutes && (
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<FileTextOutlined />}
+                      onClick={() => setMeetingDetailId(m.call!.id)}
+                    >
+                      查看会议纪要
+                    </Button>
+                  )}
+                </div>
+              ) : m.kind === "IMAGE" &&
+                m.imageUrl &&
+                /^\/api\/im\/images\/\d+$/.test(m.imageUrl) ? (
+                <Image src={m.imageUrl} alt="聊天图片" className="imImage" />
+              ) : m.share ? (
+                <Button
+                  className="imShare"
+                  icon={<FileTextOutlined />}
+                  onClick={() =>
+                    m.kind === "DOCUMENT"
+                      ? setPreviewDoc(m.share!.id)
+                      : navigate(`/community?tab=latest&post=${m.share!.id}`)
+                  }
+                >
+                  <span>
+                    <Text type="secondary">{m.kind === "DOCUMENT" ? "公开文档" : "社区笔记"}</Text>
+                    <br />
+                    {m.share.title}
+                  </span>
+                </Button>
+              ) : (
+                <Text type="secondary">该分享已不可访问</Text>
+              )}
+              {m.quote && (
+                <div className="imMessageQuote">
+                  {m.quote.unavailable ? (
+                    "原消息已不可用"
+                  ) : (
+                    <>
+                      <strong>{m.quote.senderName}：</strong>
+                      {m.quote.text}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </Dropdown>
+          {!selection && (
+            <Dropdown menu={actionMenu(m)} trigger={["click"]}>
+              <Button
+                type="text"
+                size="small"
+                icon={<MoreOutlined />}
+                aria-label={`消息操作 ${m.seq}`}
+                className="imMessageMore"
+              />
+            </Dropdown>
           )}
         </div>
         {mine && m.kind !== "CALL" && (
@@ -555,6 +992,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
             {c.muted && <SoundOutlined />}
           </span>
           <span className="imConversationExcerpt">
+            {!!c.mentionCount && <span className="imMentionReminder">[有人@我] </span>}
             {group && c.lastMessage?.sender ? c.lastMessage.sender.name + "：" : ""}
             {previewText(c.lastMessage)}
           </span>
@@ -568,6 +1006,7 @@ export default function MessageCenter({ user, connected }: { user: User; connect
   }
 
   const displayed = historySearch ? searchResults : list;
+  const selected = selection ? [...selection.values()].sort((a, b) => a.seq - b.seq) : [];
   const activePending = pending.filter(
     (p) => p.conversation === activeId && !list.some((m) => m.client_key === p.key),
   );
@@ -847,75 +1286,126 @@ export default function MessageCenter({ user, connected }: { user: User; connect
                     </div>
                   ))}
               </div>
-              <div className="imComposer">
-                <Space wrap className="imComposerTools">
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    hidden
-                    ref={fileInput}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      if (file.size > 10 * 1024 * 1024) {
-                        message.error("图片最多10MB");
-                        return;
-                      }
-                      send("IMAGE", "", file);
-                    }}
-                  />
-                  <Button
-                    type="text"
-                    icon={<PictureOutlined />}
-                    disabled={!active.canSend}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    图片
-                  </Button>
-                  <Button
-                    type="text"
-                    icon={<FileTextOutlined />}
-                    disabled={!active.canSend}
-                    onClick={() => openShare("DOCUMENT")}
-                  >
-                    分享公开文档
-                  </Button>
-                  <Button
-                    type="text"
-                    icon={<MessageOutlined />}
-                    disabled={!active.canSend}
-                    onClick={() => openShare("POST")}
-                  >
-                    分享笔记
-                  </Button>
-                </Space>
-                <Input.TextArea
-                  aria-label="消息正文"
-                  autoSize={{ minRows: 3, maxRows: 6 }}
-                  value={draft}
-                  maxLength={4000}
-                  disabled={!active.canSend}
-                  placeholder="输入消息，Enter 发送，Shift + Enter 换行"
-                  onChange={(e) => setDraft(e.target.value)}
-                  onPressEnter={(e) => {
-                    if (!e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      sendText();
-                    }
-                  }}
-                />
-                <div className="imSend">
-                  <Button
-                    type="primary"
-                    icon={<SendOutlined />}
-                    disabled={!active.canSend || !draft.trim()}
-                    onClick={sendText}
-                  >
-                    发送
-                  </Button>
+              {selection ? (
+                <div className="imSelectionBar">
+                  <Text strong>已选 {selected.length} 条</Text>
+                  <Space wrap>
+                    <Button
+                      icon={<CopyOutlined />}
+                      disabled={!selected.length}
+                      onClick={() => void copyMessages(selected)}
+                    >
+                      复制
+                    </Button>
+                    <Button
+                      icon={<ExportOutlined />}
+                      disabled={!selected.length || selected.some((m) => m.kind === "CALL")}
+                      onClick={() => startForward(selected)}
+                    >
+                      逐条转发
+                    </Button>
+                    <Button
+                      icon={<FileTextOutlined />}
+                      disabled={selected.length < 2 || selected.some((m) => m.kind === "CALL")}
+                      onClick={() => startForward(selected, true)}
+                    >
+                      合并转发
+                    </Button>
+                    <Button
+                      danger
+                      icon={<DeleteOutlined />}
+                      disabled={!selected.length}
+                      onClick={() => deleteMessages(selected)}
+                    >
+                      删除
+                    </Button>
+                    <Button onClick={() => setSelection(undefined)}>取消多选</Button>
+                  </Space>
                 </div>
-              </div>
+              ) : (
+                <div className="imComposer">
+                  <Space wrap className="imComposerTools">
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      hidden
+                      ref={fileInput}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        if (file.size > 10 * 1024 * 1024) {
+                          message.error("图片最多10MB");
+                          return;
+                        }
+                        send("IMAGE", "", file);
+                      }}
+                    />
+                    <Button
+                      type="text"
+                      icon={<PictureOutlined />}
+                      disabled={!active.canSend}
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      图片
+                    </Button>
+                    <Button
+                      type="text"
+                      icon={<FileTextOutlined />}
+                      disabled={!active.canSend}
+                      onClick={() => openShare("DOCUMENT")}
+                    >
+                      分享公开文档
+                    </Button>
+                    <Button
+                      type="text"
+                      icon={<MessageOutlined />}
+                      disabled={!active.canSend}
+                      onClick={() => openShare("POST")}
+                    >
+                      分享笔记
+                    </Button>
+                  </Space>
+                  {quoteTo && (
+                    <div className="imQuoteDraft">
+                      <div>
+                        <Text strong>引用 {senderName(quoteTo)}</Text>
+                        <Text type="secondary">{previewText(quoteTo)}</Text>
+                      </div>
+                      <Button
+                        type="text"
+                        icon={<CloseOutlined />}
+                        aria-label="取消引用"
+                        onClick={() => setQuoteTo(undefined)}
+                      />
+                    </div>
+                  )}
+                  <MentionInput
+                    key={active.id}
+                    groupId={active.type === "GROUP" ? active.id : undefined}
+                    userId={user.id}
+                    inputRef={messageInput}
+                    value={draft}
+                    mentions={draftMentions}
+                    disabled={!active.canSend}
+                    onChange={(text, mentions) => {
+                      setDraft(text);
+                      setDraftMentions(mentions);
+                    }}
+                    onSend={sendText}
+                  />
+                  <div className="imSend">
+                    <Button
+                      type="primary"
+                      icon={<SendOutlined />}
+                      disabled={!active.canSend || !draft.trim()}
+                      onClick={sendText}
+                    >
+                      发送
+                    </Button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </Card>
@@ -972,6 +1462,23 @@ export default function MessageCenter({ user, connected }: { user: User; connect
           )}
         </div>
       </Modal>
+      {forwarding && (
+        <ForwardDialog
+          sourceId={forwarding.sourceId}
+          merge={forwarding.merge}
+          messages={forwarding.messages}
+          conversations={overview.conversations}
+          onClose={() => setForwarding(undefined)}
+          onForwarded={(id, items) => {
+            setForwarding(undefined);
+            setSelection(undefined);
+            if (currentId.current === id) {
+              setList((old) => visibleMessages(mergeMessages(old, items)));
+              scrollBottom();
+            }
+          }}
+        />
+      )}
       {createGroupOpen && (
         <CreateGroupDialog
           friends={friends}
@@ -1019,6 +1526,25 @@ export default function MessageCenter({ user, connected }: { user: User; connect
           onChat={() => {
             setMemberProfile(undefined);
             setSettingsGroup(undefined);
+          }}
+        />
+      )}
+      {meetingDetailId !== undefined && (
+        <MeetingMinutesDialog
+          key={meetingDetailId}
+          callId={meetingDetailId}
+          onClose={() => setMeetingDetailId(undefined)}
+        />
+      )}
+      {mergedDetailId !== undefined && (
+        <MergedRecordDetail
+          key={mergedDetailId}
+          messageId={mergedDetailId}
+          onClose={() => setMergedDetailId(undefined)}
+          onShare={(kind, id) => {
+            setMergedDetailId(undefined);
+            if (kind === "DOCUMENT") setPreviewDoc(id);
+            else navigate(`/community?tab=latest&post=${id}`);
           }}
         />
       )}
