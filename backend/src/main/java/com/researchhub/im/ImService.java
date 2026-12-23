@@ -2,6 +2,7 @@ package com.researchhub.im;
 
 import com.researchhub.auth.AuthService;
 import com.researchhub.common.ApiException;
+import com.researchhub.document.DocumentRepository;
 import com.researchhub.user.User;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -491,15 +492,22 @@ public class ImService {
   }
 
   /** 仅接受公开源的引用编号。每次显示卡片都查询当前可见性，撤回后只显示失效提示。 */
-  private List<Map<String, Object>> publicSources(String kind, String query, Long id) {
+  private List<Map<String, Object>> publicSources(User user, String kind, String query, Long id) {
     if (kind.equals("DOCUMENT")) {
       if (id != null) return db.queryForList(
-        "SELECT id,title FROM document WHERE id=? AND visibility='PUBLIC' AND status='ACTIVE'",
-        id
+        "SELECT d.id,d.title FROM document d WHERE d.id=? AND d.visibility='PUBLIC' AND d.status='ACTIVE' AND " +
+          DocumentRepository.publicAudienceSql("?", "?"),
+        id,
+        user.role,
+        user.id
       );
       return db.queryForList(
-        "SELECT id,title FROM document WHERE visibility='PUBLIC' AND status='ACTIVE' AND LOCATE(?,title)>0 ORDER BY id DESC LIMIT 30",
-        query
+        "SELECT d.id,d.title FROM document d WHERE d.visibility='PUBLIC' AND d.status='ACTIVE' AND LOCATE(?,d.title)>0 AND " +
+          DocumentRepository.publicAudienceSql("?", "?") +
+          " ORDER BY d.id DESC LIMIT 30",
+        query,
+        user.role,
+        user.id
       );
     }
     if (kind.equals("POST")) {
@@ -517,8 +525,8 @@ public class ImService {
     throw bad("请选择公开文档或公开笔记");
   }
 
-  public List<Map<String, Object>> shareOptions(String kind, String query) {
-    return publicSources(kind, text(query, 100), null);
+  public List<Map<String, Object>> shareOptions(User user, String kind, String query) {
+    return publicSources(user, kind, text(query, 100), null);
   }
 
   private Map<String, Object> messageView(User user, Map<String, Object> message, boolean group) {
@@ -541,13 +549,13 @@ public class ImService {
         if (!mentions.isEmpty()) view.put("mentions", mentions);
       }
     } else if (kind.equals("IMAGE")) view.put("imageUrl", "/api/im/images/" + message.get("id"));
-    else if (kind.equals("MERGED")) view.put("merged", mergedSummary(number(message, "id")));
+    else if (kind.equals("MERGED")) view.put("merged", mergedSummary(user, number(message, "id")));
     else if (kind.equals("CALL")) view.put(
       "call",
       callSummary(user, message, Long.parseLong(body), group)
     );
     else {
-      var source = publicSources(kind, "", Long.parseLong(body));
+      var source = publicSources(user, kind, "", Long.parseLong(body));
       view.put("share", source.isEmpty() ? null : source.get(0));
     }
     view.put("forwarded", message.get("forwarded"));
@@ -569,7 +577,7 @@ public class ImService {
   }
 
   /** 只返回聊天气泡需要的条目数和前三条短摘要，完整记录在打开卡片时读取。 */
-  private Map<String, Object> mergedSummary(long messageId) {
+  private Map<String, Object> mergedSummary(User user, long messageId) {
     long count = db.queryForObject(
       "SELECT COUNT(*) FROM im_merged_item WHERE message_id=?",
       Long.class,
@@ -588,7 +596,7 @@ public class ImService {
           case "TEXT" -> body;
           case "IMAGE" -> "[图片]";
           default -> {
-            var sources = publicSources(kind, "", Long.parseLong(body));
+            var sources = publicSources(user, kind, "", Long.parseLong(body));
             yield sources.isEmpty()
               ? "[分享已失效]"
               : (kind.equals("DOCUMENT") ? "[公开文档] " : "[社区笔记] ") +
@@ -648,7 +656,7 @@ public class ImService {
         "/api/im/merged-messages/" + messageId + "/images/" + row.get("item_position")
       );
       else {
-        var resources = publicSources(kind, "", Long.parseLong(body));
+        var resources = publicSources(user, kind, "", Long.parseLong(body));
         item.put("share", resources.isEmpty() ? null : resources.get(0));
       }
       items.add(item);
@@ -687,7 +695,7 @@ public class ImService {
       case "CALL" -> "[通话记录]";
       case "MERGED" -> "[聊天记录]";
       default -> {
-        var sources = publicSources(kind, "", Long.parseLong(body));
+        var sources = publicSources(user, kind, "", Long.parseLong(body));
         yield sources.isEmpty()
           ? "[分享已失效]"
           : "[" +
@@ -1021,7 +1029,7 @@ public class ImService {
     ) throw conflict("当前好友关系无法发送消息");
     if (
       Set.of("DOCUMENT", "POST").contains(kind) &&
-      publicSources(kind, "", Long.parseLong(body)).isEmpty()
+      publicSources(user, kind, "", Long.parseLong(body)).isEmpty()
     ) throw missing();
     if (
       quoteId != null && visibleMessage(user, c, quoteId, false).get("recalled_at") != null

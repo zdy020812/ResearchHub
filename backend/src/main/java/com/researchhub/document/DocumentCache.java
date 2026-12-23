@@ -88,7 +88,7 @@ public class DocumentCache {
       }
     }
     accessQueries.increment();
-    Access access = repository.access(id);
+    Access access = repository.access(id, user);
     if (access == null) {
       if (enabled) try {
         redis.opsForValue().set(missingKey(id), "1", Duration.ofSeconds(30));
@@ -99,7 +99,9 @@ public class DocumentCache {
     if (
       access.status().equals("DELETED") ||
       (access.visibility().equals("PRIVATE") && access.ownerId() != user.id) ||
-      (access.visibility().equals("PUBLIC") && !access.status().equals("ACTIVE") && user.role != 1)
+      (access.visibility().equals("PUBLIC") &&
+        user.role != 1 &&
+        (!access.status().equals("ACTIVE") || !access.publicAllowed()))
     ) throw missing();
     return access;
   }

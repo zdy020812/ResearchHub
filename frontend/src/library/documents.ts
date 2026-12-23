@@ -22,10 +22,23 @@ export type Metadata = {
   pageCount: number | null;
   indexStatus: "NOT_INDEXED" | "QUEUED" | "INDEXING" | "READY" | "FAILED" | "CANCELLED" | "STALE";
 };
+// 公共文档可见范围独立版本，成员编号仅在管理员接口中返回。
+export type Audience = {
+  scope: "ALL" | "SELECTED";
+  memberIds: number[];
+  revision: number;
+};
+export type AudienceMember = {
+  id: number;
+  nickname: string;
+  email: string;
+  enabled: boolean;
+};
 export type DocumentView = {
   document: Metadata;
   favorite: boolean;
   canEdit: boolean;
+  audience?: Audience | null;
 };
 export type Edit = {
   title: string;
@@ -34,6 +47,7 @@ export type Edit = {
   description?: string;
   tags?: string[];
   revision: number;
+  audience?: Audience;
 };
 export async function uploadDocument(
   file: File,

@@ -3,8 +3,10 @@ package com.researchhub.document;
 import static com.researchhub.document.Documents.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.researchhub.ai.RagService;
 import com.researchhub.auth.*;
 import com.researchhub.common.ApiException;
+import com.researchhub.im.ImService;
 import com.researchhub.user.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -50,6 +52,12 @@ class DocumentIntegrationTest {
 
   @Autowired
   DocumentRepository repository;
+
+  @Autowired
+  RagService rag;
+
+  @Autowired
+  ImService im;
 
   @MockitoSpyBean
   DocumentCache cache;
@@ -224,6 +232,93 @@ class DocumentIntegrationTest {
     assertEquals(200, bytes.getStatusCode().value());
     assertArrayEquals("# confidential".getBytes(StandardCharsets.UTF_8), bytes.getBody());
     assertTrue(bytes.getHeaders().getCacheControl().contains("no-store"));
+  }
+
+  /** 指定成员、切换名单及恢复全体公开时，资料库、原文、AI 选择和聊天分享采用同一权限。 */
+  @Test
+  void audienceChangesImmediatelyAcrossDocumentEntryPoints() {
+    String title = "范围回归-" + UUID.randomUUID();
+    String tag = "ACL-" + UUID.randomUUID().toString().substring(0, 12);
+    View created = documents.upload(
+      admin,
+      "PUBLIC",
+      new Edit(
+        title,
+        "",
+        null,
+        "",
+        List.of(tag),
+        1,
+        new Audience("SELECTED", List.of(owner.id), 1)
+      ),
+      new MockMultipartFile(
+        "file",
+        "scope.md",
+        "text/markdown",
+        title.getBytes(StandardCharsets.UTF_8)
+      ),
+      "audience-test"
+    );
+    long id = created.document().id();
+    docIds.add(id);
+    assertEquals(List.of(owner.id), created.audience().memberIds());
+    assertEquals(List.of(), documents.detail(owner, id).audience().memberIds());
+    assertEquals(404, assertThrows(ApiException.class, () -> documents.detail(other, id)).status);
+    assertEquals(404, assertThrows(ApiException.class, () -> documents.content(other, id)).status);
+    assertEquals(0, documents.list(other, "public", title, "", false, 1, 12).total());
+    assertFalse(documents.tags(other, "public").contains(tag));
+    assertTrue(documents.tags(owner, "public").contains(tag));
+    assertTrue(
+      rag
+        .documents(owner, "public")
+        .stream()
+        .anyMatch(row -> row.get("id").equals(id))
+    );
+    assertFalse(
+      rag
+        .documents(other, "public")
+        .stream()
+        .anyMatch(row -> row.get("id").equals(id))
+    );
+    assertEquals(1, im.shareOptions(owner, "DOCUMENT", title).size());
+    assertTrue(im.shareOptions(other, "DOCUMENT", title).isEmpty());
+    documents.favorite(owner, id, true);
+    assertEquals(
+      403,
+      assertThrows(ApiException.class, () ->
+        documents.editAudience(owner, id, new Audience("ALL", List.of(), 1), "test")
+      ).status
+    );
+    assertEquals(
+      400,
+      assertThrows(ApiException.class, () ->
+        documents.editAudience(admin, id, new Audience("SELECTED", List.of(), 1), "test")
+      ).status
+    );
+
+    var originalFile = documents.content(owner, id);
+    documents.editAudience(admin, id, new Audience("SELECTED", List.of(other.id), 1), "test");
+    assertEquals(404, assertThrows(ApiException.class, () -> documents.detail(owner, id)).status);
+    assertEquals(0, documents.list(owner, "public", title, "", true, 1, 12).total());
+    assertTrue(im.shareOptions(owner, "DOCUMENT", title).isEmpty());
+    assertFalse(
+      rag
+        .documents(owner, "public")
+        .stream()
+        .anyMatch(row -> row.get("id").equals(id))
+    );
+    assertEquals(originalFile, documents.content(other, id));
+    assertEquals(List.of(other.id), documents.detail(admin, id).audience().memberIds());
+    assertEquals(
+      409,
+      assertThrows(ApiException.class, () ->
+        documents.editAudience(admin, id, new Audience("ALL", List.of(), 1), "test")
+      ).status
+    );
+    documents.editAudience(admin, id, new Audience("ALL", List.of(), 2), "test");
+    assertTrue(documents.detail(owner, id).favorite());
+    assertEquals(1, documents.detail(other, id).document().revision());
+    assertEquals("ALL", documents.detail(other, id).audience().scope());
   }
 
   @Test

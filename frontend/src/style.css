@@ -729,6 +729,7 @@ a {
 }
 .documentActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
   border-top: 1px solid #edf0f5;
   padding-top: 10px;

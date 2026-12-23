@@ -130,6 +130,28 @@ public class DocumentController {
     );
   }
 
+  /** 管理员选择公共文档的授权成员，不向普通用户公开邮箱或全部名单。 */
+  @GetMapping("/api/admin/documents/members")
+  public List<MemberOption> audienceMembers(HttpServletRequest r) {
+    return documents.audienceMembers(auth.admin(r));
+  }
+
+  /** 独立更新已上传公共文档的可见范围，无需重新上传或建立索引。 */
+  @PatchMapping("/api/admin/documents/{id}/audience")
+  public Map<String, String> audience(
+    HttpServletRequest r,
+    @PathVariable long id,
+    @RequestBody Audience audience
+  ) {
+    documents.editAudience(
+      auth.admin(r),
+      id,
+      audience,
+      String.valueOf(r.getAttribute("requestId"))
+    );
+    return Map.of("message", "文档可见范围已更新");
+  }
+
   @GetMapping("/api/documents/{id}")
   /**
    * 读取一条记录并组装详情；注意调用链中的存在性与访问权限检查。
@@ -234,6 +256,8 @@ public class DocumentController {
           .toString()
       )
       .header("Content-Security-Policy", "default-src 'none'; sandbox")
+      // 授权可能随后被撤销，浏览器不能直接复用历史缓存绕过下一次权限检查。
+      .cacheControl(CacheControl.noStore())
       .contentLength(file.sizeBytes())
       .body(storage.resource(file.objectKey()));
   }

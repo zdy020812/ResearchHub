@@ -234,7 +234,15 @@ const errors = [];
       await page.getByRole("button", { name: "进入工作台" }).click();
       await page.waitForURL("**/dashboard");
     }
-    async function upload(page, title, name, buffer, publicDoc = false, description = "") {
+    async function upload(
+      page,
+      title,
+      name,
+      buffer,
+      publicDoc = false,
+      description = "",
+      memberEmail = "",
+    ) {
       await page
         .getByRole("button", {
           name: new RegExp(publicDoc ? "导入公共文档" : "上传文档"),
@@ -258,7 +266,21 @@ const errors = [];
         await tagInput.fill(tag);
         await tagInput.press("Enter");
       }
-      if (publicDoc) await modal.getByRole("checkbox").check();
+      if (publicDoc) {
+        // 上传时选择指定成员，并通过邮箱搜索真实授权对象。
+        if (memberEmail) {
+          await modal.getByRole("radio", { name: "仅向指定成员公开" }).check();
+          await modal.getByRole("combobox", { name: "可见成员" }).click();
+          await modal.getByRole("combobox", { name: "可见成员" }).fill(memberEmail);
+          await page
+            .locator(
+              ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option",
+            )
+            .filter({ hasText: memberEmail })
+            .click();
+        }
+        await modal.getByRole("checkbox").check();
+      }
       const pending = page.waitForResponse(
         (r) =>
           r.request().method() === "POST" &&
@@ -964,6 +986,7 @@ const errors = [];
       Buffer.from("# Public research note\n\nAuthorized synthetic fixture."),
       true,
       fullDescription,
+      userEmail,
     );
     let publicCard = await card(admin, "公共科研资料");
     await publicCard.getByRole("button", { name: "查看完整描述", exact: true }).click();
@@ -1005,6 +1028,38 @@ const errors = [];
     );
     await tagSearch.press("Escape");
 
+    // 修改已上传文档范围后，原文件仍存在，未获授权的普通成员不能下载。
+    await publicCard.getByRole("button", { name: "可见范围" }).click();
+    let audienceModal = admin.getByRole("dialog");
+    assert.equal(
+      await audienceModal.getByRole("radio", { name: "仅向指定成员公开" }).isChecked(),
+      true,
+    );
+    await audienceModal.getByText(userEmail, { exact: false }).first().waitFor();
+    await audienceModal.locator(".ant-select-selection-item-remove").click();
+    await audienceModal.getByRole("combobox", { name: "可见成员" }).click();
+    await audienceModal.getByRole("combobox", { name: "可见成员" }).fill(adminEmail);
+    await admin
+      .locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option")
+      .filter({ hasText: adminEmail })
+      .click();
+    await audienceModal.getByRole("button", { name: /保\s*存/ }).click();
+    await audienceModal.waitFor({ state: "hidden" });
+    assert.equal(
+      (await user.request.get(base + `/api/documents/${publicId}/content`)).status(),
+      404,
+    );
+    await publicCard.getByRole("button", { name: "可见范围" }).click();
+    audienceModal = admin.getByRole("dialog");
+    await audienceModal.getByRole("radio", { name: "可向所有已登录成员公开" }).check();
+    await audienceModal.getByRole("button", { name: /保\s*存/ }).click();
+    await audienceModal.waitFor({ state: "hidden" });
+    assert.equal(
+      (await user.request.get(base + `/api/documents/${publicId}/content`)).status(),
+      200,
+    );
+    await publicCard.getByText("全体成员可见", { exact: true }).waitFor();
+
     await publicCard.getByRole("button", { name: /下\s*架/ }).click();
     await admin.getByRole("button", { name: /确\s*认/, exact: true }).click();
     await publicCard.getByText("已下架", { exact: true }).waitFor();
@@ -1044,7 +1099,7 @@ const errors = [];
     await tagSearch.press("Escape");
     assert.equal(errors.length, 0, errors.join("\n"));
     console.log(
-      "PASS: real Markdown/PDF uploads; target-only TOC selection trace for 7-to-16 and nearby jumps; rapid navigation/wheel/PageUp/reduced-motion; 40-heading automatic TOC with hierarchy/long labels, independent scrolling and active-section tracking; mobile TOC/selection/Esc without shifting the reader; no-heading/short/error states; explicit/Chinese/duplicate heading anchors and footnotes without navigation; MD/PDF external links open isolated new tabs; PDF direct/named destinations and rotated/mobile link coordinates; conditional full-description entry; complete safe multiline details; desktop drawer/mobile bottom panel; preserved filters/favorites/scroll/card size; detail-to-original preview; public/user/admin details; favorite/edit/safe Markdown; continuous PDF scrolling/jumps/virtualization/mobile; tag filtering; ownership; public publishing; delete; no external images or page errors",
+      "PASS: real Markdown/PDF uploads; target-only TOC selection trace for 7-to-16 and nearby jumps; rapid navigation/wheel/PageUp/reduced-motion; 40-heading automatic TOC with hierarchy/long labels, independent scrolling and active-section tracking; mobile TOC/selection/Esc without shifting the reader; no-heading/short/error states; explicit/Chinese/duplicate heading anchors and footnotes without navigation; MD/PDF external links open isolated new tabs; PDF direct/named destinations and rotated/mobile link coordinates; conditional full-description entry; complete safe multiline details; desktop drawer/mobile bottom panel; preserved filters/favorites/scroll/card size; detail-to-original preview; public/user/admin details; favorite/edit/safe Markdown; continuous PDF scrolling/jumps/virtualization/mobile; tag filtering; ownership; public publishing and editable member audience; delete; no external images or page errors",
     );
   } catch (error) {
     console.error("Browser page errors:", errors);

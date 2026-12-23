@@ -106,9 +106,11 @@ public class RagService {
       "文档范围无效"
     );
     String where = scope.equals("public")
-      ? "d.visibility='PUBLIC'"
+      ? "d.visibility='PUBLIC' AND " + DocumentRepository.publicAudienceSql("?", "?")
       : "d.visibility='PRIVATE' AND d.owner_id=?";
-    Object[] args = scope.equals("public") ? new Object[] {} : new Object[] { user.id };
+    Object[] args = scope.equals("public")
+      ? new Object[] { user.role, user.id }
+      : new Object[] { user.id };
     return jdbc.query(
       "SELECT d.id,d.title,d.revision,d.visibility,v.format,i.state,i.chunk_count,i.task_id,i.revision index_revision,i.diagnostics_json,t.status task_status FROM document d JOIN document_version v ON v.document_id=d.id AND v.version=1 LEFT JOIN document_index i ON i.document_id=d.id LEFT JOIN ai_task t ON t.id=i.task_id WHERE d.status='ACTIVE' AND " +
         where +

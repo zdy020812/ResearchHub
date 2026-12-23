@@ -51,7 +51,8 @@ public class DocumentService {
     return new View(
       cache.metadata(access).withIndexStatus(repository.indexState(id, access.revision())),
       repository.favorite(user.id, id),
-      canEdit(access, user)
+      canEdit(access, user),
+      repository.audience(id, user.role == 1)
     );
   }
 
@@ -89,7 +90,8 @@ public class DocumentService {
           new View(
             d,
             repository.favorite(user.id, d.id()),
-            d.visibility().equals("PRIVATE") ? d.ownerId() == user.id : user.role == 1
+            d.visibility().equals("PRIVATE") ? d.ownerId() == user.id : user.role == 1,
+            repository.audience(d.id(), user.role == 1)
           )
         )
         .toList(),
@@ -133,7 +135,8 @@ public class DocumentService {
       edit.publicationYear(),
       edit.description() == null ? "" : edit.description().trim(),
       tags,
-      edit.revision()
+      edit.revision(),
+      edit.audience()
     );
   }
 
@@ -153,6 +156,16 @@ public class DocumentService {
       "FORBIDDEN",
       "无管理权限"
     );
+    if ("PRIVATE".equals(visibility) && edit.audience() != null) throw new ApiException(
+      400,
+      "BAD_AUDIENCE",
+      "私人文档不支持公共成员范围"
+    );
+    Audience audience = "PUBLIC".equals(visibility)
+      ? checkedAudience(
+          edit.audience() == null ? new Audience("ALL", List.of(), 1) : edit.audience()
+        )
+      : null;
     var stored = storage.store(file);
     // MySQL 回滚（包含提交时失败）时清理本次写入的唯一文件，绝不删除其他文件。
     TransactionSynchronizationManager.registerSynchronization(
@@ -171,6 +184,7 @@ public class DocumentService {
     } catch (org.springframework.dao.DuplicateKeyException e) {
       throw new ApiException(409, "DUPLICATE_DOCUMENT", "当前资料库已存在相同文件，请勿重复上传");
     }
+    if (audience != null) repository.initializeAudience(id, audience);
     repository.audit(
       user.id,
       visibility.equals("PUBLIC") ? "PUBLIC_DOCUMENT_IMPORT" : "DOCUMENT_UPLOAD",
@@ -178,7 +192,47 @@ public class DocumentService {
       requestId
     );
     Metadata metadata = repository.metadata(id, 1);
-    return new View(metadata, false, true);
+    return new View(metadata, false, true, repository.audience(id, user.role == 1));
+  }
+
+  /** 指定范围必须有真实成员；全体公开时清空此前的授权名单。 */
+  private Audience checkedAudience(Audience input) {
+    if (
+      input == null || !Set.of("ALL", "SELECTED").contains(Objects.toString(input.scope(), ""))
+    ) throw new ApiException(400, "BAD_AUDIENCE", "请选择文档可见范围");
+    if ("ALL".equals(input.scope())) return new Audience("ALL", List.of(), input.revision());
+    var ids = input.memberIds();
+    if (
+      ids == null || ids.isEmpty() || ids.stream().anyMatch(id -> id == null || id <= 0)
+    ) throw new ApiException(400, "BAD_AUDIENCE", "请至少选择一位有效成员");
+    var unique = ids.stream().distinct().sorted().toList();
+    if (!repository.membersExist(unique)) throw new ApiException(
+      400,
+      "BAD_AUDIENCE",
+      "部分成员不存在，请重新选择"
+    );
+    return new Audience("SELECTED", unique, input.revision());
+  }
+
+  public List<MemberOption> audienceMembers(User admin) {
+    if (admin.role != 1) throw new ApiException(403, "FORBIDDEN", "无管理权限");
+    return repository.audienceMembers();
+  }
+
+  /**
+   * 修改可见范围只更新访问策略及其修订号，原文件、收藏和已建立的索引继续有效。
+   * 所有后续读取会重新查询当前权限，已撤销授权的成员无法继续读取原文或 AI 证据。
+   */
+  @Transactional
+  public void editAudience(User admin, long id, Audience input, String requestId) {
+    if (admin.role != 1) throw new ApiException(403, "FORBIDDEN", "无管理权限");
+    Access access = writable(admin, id);
+    if (!"PUBLIC".equals(access.visibility())) throw DocumentCache.missing();
+    Audience audience = checkedAudience(input);
+    if (
+      audience.revision() < 1 || repository.updateAudience(id, audience) != 1
+    ) throw new ApiException(409, "DOCUMENT_CHANGED", "可见范围已更新，请刷新后重试");
+    repository.audit(admin.id, "DOCUMENT_AUDIENCE_EDIT", id, requestId);
   }
 
   /**
@@ -216,6 +270,11 @@ public class DocumentService {
   @Transactional
   public void edit(User user, long id, Edit edit, String requestId) {
     Access access = writable(user, id);
+    if (edit.audience() != null) throw new ApiException(
+      400,
+      "BAD_AUDIENCE",
+      "请通过可见范围设置修改授权"
+    );
     if (repository.edit(id, clean(edit)) != 1) throw new ApiException(
       409,
       "DOCUMENT_CHANGED",

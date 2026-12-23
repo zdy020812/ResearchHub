@@ -18,6 +18,7 @@ import {
   Modal,
   Pagination,
   Progress,
+  Radio,
   Select,
   Space,
   Spin,
@@ -36,11 +37,75 @@ import {
   StarOutlined,
 } from "@ant-design/icons";
 import { api } from "../api";
-import { type DocumentView, type Edit, uploadDocument } from "./documents";
+import { type Audience, type AudienceMember, type DocumentView, uploadDocument } from "./documents";
 import DocumentSummary from "./DocumentSummary";
 import DocumentDetails from "./DocumentDetails";
 const Preview = lazy(() => import("./Preview"));
 const { Title, Text } = Typography;
+
+/**
+ * 上传与范围编辑共用选择器。输入成员昵称或邮箱即可搜索，已授权的停用成员可以移除。
+ * 全体公开时不提交名单；指定成员时至少选择一人。
+ */
+function AudienceFields({
+  members,
+  loading,
+  error,
+}: {
+  members: AudienceMember[];
+  loading: boolean;
+  error: boolean;
+}) {
+  const scope = Form.useWatch("audienceScope", Form.useFormInstance());
+  return (
+    <>
+      <Form.Item name="audienceScope" label="可见范围" rules={[{ required: true }]}>
+        <Radio.Group>
+          <Space direction="vertical">
+            <Radio value="ALL">可向所有已登录成员公开</Radio>
+            <Radio value="SELECTED">仅向指定成员公开</Radio>
+          </Space>
+        </Radio.Group>
+      </Form.Item>
+      {scope === "SELECTED" && (
+        <Form.Item
+          name="audienceMemberIds"
+          label="可见成员"
+          rules={[{ required: true, type: "array", min: 1, message: "请至少选择一位成员" }]}
+        >
+          <Select
+            mode="multiple"
+            showSearch
+            placeholder="搜索昵称或邮箱，选择可见成员"
+            optionFilterProp="label"
+            placement="topLeft"
+            listHeight={192}
+            loading={loading}
+            disabled={loading || error}
+            options={members.map((member) => ({
+              value: member.id,
+              label: `${member.nickname || "未设置昵称"}（${member.email}）${member.enabled ? "" : " · 已停用"}`,
+            }))}
+          />
+        </Form.Item>
+      )}
+      {error && <Alert type="error" showIcon message="成员列表加载失败，请关闭弹窗后重试" />}
+      <Text type="secondary">管理员始终可以管理公共文档。</Text>
+    </>
+  );
+}
+
+/** 将表单中的范围转换为接口结构，避免提交全体公开时历史遗留的成员列表。 */
+function audienceValues(
+  values: { audienceScope: Audience["scope"]; audienceMemberIds?: number[] },
+  revision: number,
+): Audience {
+  return {
+    scope: values.audienceScope,
+    memberIds: values.audienceScope === "SELECTED" ? (values.audienceMemberIds ?? []) : [],
+    revision,
+  };
+}
 /**
  * 渲染Library组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
  */
@@ -64,6 +129,33 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     [details, setDetails] = useState<number>(),
     [preview, setPreview] = useState<number>();
   const [form] = Form.useForm();
+  const [audienceForm] = Form.useForm();
+  const [audienceEditing, setAudienceEditing] = useState<DocumentView>(),
+    [audienceBusy, setAudienceBusy] = useState(false),
+    [members, setMembers] = useState<AudienceMember[]>([]),
+    [membersLoading, setMembersLoading] = useState(false),
+    [membersError, setMembersError] = useState(false);
+
+  // 每次打开授权表单时刷新成员名单，避免使用已经过时的选项。
+  useEffect(() => {
+    if (!admin || (!(open && !editing) && !audienceEditing)) return;
+    let active = true;
+    setMembersLoading(true);
+    setMembersError(false);
+    api<AudienceMember[]>("/admin/documents/members")
+      .then((values) => {
+        if (active) setMembers(values);
+      })
+      .catch(() => {
+        if (active) setMembersError(true);
+      })
+      .finally(() => {
+        if (active) setMembersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [admin, open, editing, audienceEditing]);
   const [tags, setTags] = useState<string[]>([]),
     [tagsLoading, setTagsLoading] = useState(true),
     [tagsError, setTagsError] = useState(false),
@@ -142,7 +234,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     setFile(undefined);
     setProgress(0);
     form.resetFields();
-    form.setFieldsValue({ tags: [] });
+    form.setFieldsValue({ tags: [], audienceScope: "ALL", audienceMemberIds: [] });
     setOpen(true);
   }
   /**
@@ -162,6 +254,15 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       const values = await form.validateFields();
       if (!editing && !file) {
         message.error("请选择 PDF 或 Markdown 文件");
+        return;
+      }
+      if (
+        admin &&
+        !editing &&
+        values.audienceScope === "SELECTED" &&
+        (membersLoading || membersError)
+      ) {
+        message.error("请等待成员列表加载成功");
         return;
       }
       setBusy(true);
@@ -188,6 +289,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
             description: values.description ?? "",
             tags: values.tags ?? [],
             revision: 1,
+            ...(admin ? { audience: audienceValues(values, 1) } : {}),
           },
           admin,
           setProgress,
@@ -203,6 +305,41 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       setBusy(false);
     }
   }
+  /** 打开现有文档的授权草稿，保留独立修订号以检测并发修改。 */
+  function editAudience(view: DocumentView) {
+    if (!view.audience) return;
+    audienceForm.resetFields();
+    audienceForm.setFieldsValue({
+      audienceScope: view.audience.scope,
+      audienceMemberIds: view.audience.memberIds,
+    });
+    setAudienceEditing(view);
+  }
+
+  /** 单独保存授权策略，原文、元数据和已建立的 AI 索引无需重新上传。 */
+  async function saveAudience() {
+    if (!audienceEditing?.audience) return;
+    try {
+      const values = await audienceForm.validateFields();
+      if (values.audienceScope === "SELECTED" && (membersLoading || membersError)) {
+        message.error("请等待成员列表加载成功");
+        return;
+      }
+      setAudienceBusy(true);
+      await api(`/admin/documents/${audienceEditing.document.id}/audience`, {
+        method: "PATCH",
+        body: JSON.stringify(audienceValues(values, audienceEditing.audience.revision)),
+      });
+      message.success("可见范围已更新");
+      setAudienceEditing(undefined);
+      reload();
+    } catch (e) {
+      if (e instanceof Error) message.error(e.message);
+    } finally {
+      setAudienceBusy(false);
+    }
+  }
+
   /**
    * 设置收藏目标状态，成功后刷新对应展示。
    */
@@ -376,8 +513,22 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                       {d.format === "PDF" ? <FilePdfOutlined /> : <FileMarkdownOutlined />}
                     </span>
                     <Space>
-                      <Tag color={d.visibility === "PRIVATE" ? "blue" : "green"}>
-                        {d.visibility === "PRIVATE" ? "仅自己可见" : "成员可见"}
+                      <Tag
+                        color={
+                          d.visibility === "PRIVATE"
+                            ? "blue"
+                            : view.audience?.scope === "SELECTED"
+                              ? "gold"
+                              : "green"
+                        }
+                      >
+                        {d.visibility === "PRIVATE"
+                          ? "仅自己可见"
+                          : view.audience?.scope === "SELECTED"
+                            ? admin
+                              ? `指定成员可见（${view.audience.memberIds.length}）`
+                              : "指定成员可见"
+                            : "全体成员可见"}
                       </Tag>
                       {d.status === "UNPUBLISHED" && <Tag>已下架</Tag>}
                     </Space>
@@ -442,9 +593,14 @@ export default function Library({ admin = false }: { admin?: boolean }) {
                           编辑
                         </Button>
                         {admin && (
-                          <Button type="text" onClick={() => publish(view)}>
-                            {d.status === "ACTIVE" ? "下架" : "发布"}
-                          </Button>
+                          <>
+                            <Button type="text" onClick={() => editAudience(view)}>
+                              可见范围
+                            </Button>
+                            <Button type="text" onClick={() => publish(view)}>
+                              {d.status === "ACTIVE" ? "下架" : "发布"}
+                            </Button>
+                          </>
                         )}
                         <Button type="text" danger onClick={() => remove(view)}>
                           删除
@@ -490,6 +646,8 @@ export default function Library({ admin = false }: { admin?: boolean }) {
       <Modal
         open={open}
         width={620}
+        centered
+        styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
         title={editing ? "编辑文档信息" : admin ? "导入公共文档" : "上传私人文档"}
         onCancel={() => !busy && setOpen(false)}
         onOk={save}
@@ -499,7 +657,13 @@ export default function Library({ admin = false }: { admin?: boolean }) {
         maskClosable={!busy}
         closable={!busy}
       >
-        <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 20 }}>
+        <Form
+          name="document-upload"
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          style={{ marginTop: 20 }}
+        >
           {!editing && (
             <div style={{ marginBottom: 20 }}>
               <Upload.Dragger
@@ -562,20 +726,52 @@ export default function Library({ admin = false }: { admin?: boolean }) {
             <Input.TextArea rows={3} maxLength={2000} showCount />
           </Form.Item>
           {admin && !editing && (
-            <Form.Item
-              name="authorized"
-              valuePropName="checked"
-              rules={[
-                {
-                  validator: (_, v) =>
-                    v ? Promise.resolve() : Promise.reject(new Error("请确认文档公开授权")),
-                },
-              ]}
-            >
-              <Checkbox>我确认该文件已获授权，可向所有已登录成员公开</Checkbox>
-            </Form.Item>
+            <>
+              <AudienceFields members={members} loading={membersLoading} error={membersError} />
+              <Form.Item
+                style={{ marginTop: 16 }}
+                name="authorized"
+                valuePropName="checked"
+                rules={[
+                  {
+                    validator: (_, v) =>
+                      v ? Promise.resolve() : Promise.reject(new Error("请确认文档公开授权")),
+                  },
+                ]}
+              >
+                <Checkbox>我确认该文件已获授权，可向所选范围内的成员公开</Checkbox>
+              </Form.Item>
+            </>
           )}
           {busy && !editing && <Progress percent={progress} />}
+        </Form>
+      </Modal>
+      <Modal
+        open={!!audienceEditing}
+        title="编辑文档可见范围"
+        width={560}
+        centered
+        styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
+        onCancel={() => !audienceBusy && setAudienceEditing(undefined)}
+        onOk={saveAudience}
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={audienceBusy}
+        maskClosable={!audienceBusy}
+        closable={!audienceBusy}
+      >
+        <Form
+          name="document-audience"
+          form={audienceForm}
+          layout="vertical"
+          requiredMark={false}
+          style={{ marginTop: 16 }}
+          disabled={audienceBusy}
+        >
+          <Text strong>{audienceEditing?.document.title}</Text>
+          <div style={{ marginTop: 20 }}>
+            <AudienceFields members={members} loading={membersLoading} error={membersError} />
+          </div>
         </Form>
       </Modal>
       {details !== undefined && (

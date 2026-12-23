@@ -618,6 +618,18 @@ class RagIntegrationTest {
         Map.of()
       )
     );
+    // 仅调整成员可见范围：历史回答和证据随授权一起撤销，索引仍然有效。
+    documents.editAudience(
+      admin,
+      doc,
+      new Documents.Audience("SELECTED", List.of(other.id), 1),
+      "scope"
+    );
+    assertEquals(410, assertThrows(ApiException.class, () -> tasks.detail(owner, id)).status);
+    assertEquals("READY", documents.detail(other, doc).document().indexStatus());
+    assertEquals(1, documents.detail(other, doc).document().revision());
+    documents.editAudience(admin, doc, new Documents.Audience("ALL", List.of(), 2), "scope");
+    assertEquals(1, tasks.detail(owner, id).citations().size());
     documents.published(admin, doc, new Documents.Status(false, 1), "withdraw");
     assertEquals(410, assertThrows(ApiException.class, () -> tasks.detail(owner, id)).status);
     assertEquals(

@@ -195,8 +195,7 @@ public class ImController {
     @RequestParam String kind,
     @RequestParam(defaultValue = "") String q
   ) {
-    auth.current(r);
-    return service.shareOptions(kind, q);
+    return service.shareOptions(auth.current(r), kind, q);
   }
 
   /** 接收 multipart 图片与客户端消息键，完成文件归一化后写入私聊消息。 */

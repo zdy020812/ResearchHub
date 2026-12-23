@@ -37,14 +37,38 @@ public class DocumentRepository {
   }
 
   /**
-   * 读取/校验文档的访问事实；可见范围与当前状态共同决定能否继续读取。
+   * 公共文档的成员范围条件。所有直接读取文档的模块复用同一规则，
+   * role 与 member 仅由调用端传入固定 SQL 表达式或参数占位符。
    */
-  public Access access(long id) {
+  public static String publicAudienceSql(String role, String member) {
+    return (
+      "(d.public_scope='ALL' OR " +
+      role +
+      "=1 OR EXISTS(" +
+      "SELECT 1 FROM document_audience_member am WHERE am.document_id=d.id AND am.user_id=" +
+      member +
+      "))"
+    );
+  }
+
+  /** 读取文档的实时访问事实，判断当前成员是否拥有公共文档授权。 */
+  public Access access(long id, User user) {
     return jdbc
       .query(
-        "SELECT id,owner_id,visibility,status,revision FROM document WHERE id=?",
+        "SELECT d.id,d.owner_id,d.visibility,d.status,d.revision," +
+          publicAudienceSql("?", "?") +
+          " AS public_allowed FROM document d WHERE d.id=?",
         (r, n) ->
-          new Access(r.getLong(1), r.getLong(2), r.getString(3), r.getString(4), r.getLong(5)),
+          new Access(
+            r.getLong(1),
+            r.getLong(2),
+            r.getString(3),
+            r.getString(4),
+            r.getLong(5),
+            r.getBoolean(6)
+          ),
+        user.role,
+        user.id,
         id
       )
       .stream()
@@ -183,6 +207,82 @@ public class DocumentRepository {
       file.pageCount()
     );
     return id;
+  }
+
+  /** 范围独立于展示缓存和原文版本；授权名单仅提供给管理员。 */
+  public Audience audience(long id, boolean includeMembers) {
+    // 单条查询读取范围和名单，确保管理员得到同一次授权变更的完整快照。
+    String sql =
+      "SELECT d.public_scope,d.audience_revision," +
+      (includeMembers
+        ? "am.user_id FROM document d LEFT JOIN document_audience_member am ON am.document_id=d.id"
+        : "NULL AS user_id FROM document d") +
+      " WHERE d.id=? AND d.visibility='PUBLIC'" +
+      (includeMembers ? " ORDER BY am.user_id" : "");
+    return jdbc.query(
+      sql,
+      result -> {
+        if (!result.next()) return null;
+        String scope = result.getString(1);
+        long revision = result.getLong(2);
+        List<Long> members = new ArrayList<>();
+        do {
+          long member = result.getLong(3);
+          if (!result.wasNull()) members.add(member);
+        } while (result.next());
+        return new Audience(scope, members, revision);
+      },
+      id
+    );
+  }
+
+  /** 管理员选择成员时可查看已停用账号，便于修改历史授权名单。 */
+  public List<MemberOption> audienceMembers() {
+    return jdbc.query(
+      "SELECT id,nickname,email,status FROM app_user ORDER BY nickname,id",
+      (r, n) -> new MemberOption(r.getLong(1), r.getString(2), r.getString(3), r.getInt(4) == 1)
+    );
+  }
+
+  public boolean membersExist(List<Long> ids) {
+    if (ids.isEmpty()) return true;
+    String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+    return (
+      jdbc.queryForObject(
+        "SELECT COUNT(*) FROM app_user WHERE id IN (" + placeholders + ")",
+        Long.class,
+        ids.toArray()
+      ) == ids.size()
+    );
+  }
+
+  /** 通过独立修订号锁定授权变更，名单替换与范围更新在同一事务内完成。 */
+  public int updateAudience(long id, Audience audience) {
+    int changed = jdbc.update(
+      "UPDATE document SET public_scope=?,audience_revision=audience_revision+1 " +
+        "WHERE id=? AND visibility='PUBLIC' AND status<>'DELETED' AND audience_revision=?",
+      audience.scope(),
+      id,
+      audience.revision()
+    );
+    if (changed == 1) replaceAudienceMembers(id, audience.memberIds());
+    return changed;
+  }
+
+  /** 新导入的公共文档使用同一授权数据结构，在首次事务提交前配置好范围。 */
+  public void initializeAudience(long id, Audience audience) {
+    jdbc.update("UPDATE document SET public_scope=? WHERE id=?", audience.scope(), id);
+    replaceAudienceMembers(id, audience.memberIds());
+  }
+
+  private void replaceAudienceMembers(long id, List<Long> members) {
+    jdbc.update("DELETE FROM document_audience_member WHERE document_id=?", id);
+    for (long member : members)
+      jdbc.update(
+        "INSERT INTO document_audience_member(document_id,user_id) VALUES(?,?)",
+        id,
+        member
+      );
   }
 
   /**
@@ -330,7 +430,11 @@ public class DocumentRepository {
    * 构造私人/公共/管理查询范围，同时绑定参数。
    */
   private String scopeWhere(User user, String scope, List<Object> args) {
-    if (scope.equals("public")) return "d.visibility='PUBLIC' AND d.status='ACTIVE'";
+    if (scope.equals("public")) {
+      args.add(user.role);
+      args.add(user.id);
+      return "d.visibility='PUBLIC' AND d.status='ACTIVE' AND " + publicAudienceSql("?", "?");
+    }
     if (scope.equals("admin")) return "d.visibility='PUBLIC' AND d.status<>'DELETED'";
     args.add(user.id);
     return "d.visibility='PRIVATE' AND d.owner_id=? AND d.status='ACTIVE'";

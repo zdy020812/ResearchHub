@@ -206,11 +206,16 @@ public class AiWorkGateway {
         revision = number(doc.get("revision"));
       if (
         jdbc.queryForObject(
-          "SELECT COUNT(*) FROM document WHERE id=? AND revision=? AND status='ACTIVE' AND (visibility='PUBLIC' OR owner_id=?)",
+          // 每次获取任务结果或原文证据时重新验证当前成员授权。
+          "SELECT COUNT(*) FROM document d JOIN app_user u ON u.id=? AND u.status=1 " +
+            "WHERE d.id=? AND d.revision=? AND d.status='ACTIVE' AND " +
+            "((d.visibility='PRIVATE' AND d.owner_id=u.id) OR (d.visibility='PUBLIC' AND " +
+            DocumentRepository.publicAudienceSql("u.role", "u.id") +
+            "))",
           Integer.class,
+          task.userId(),
           id,
-          revision,
-          task.userId()
+          revision
         ) != 1
       ) return false;
       if (
