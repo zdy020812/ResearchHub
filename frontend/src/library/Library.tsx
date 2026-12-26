@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 /**
  * 资料库列表与上传/编辑/收藏/发布流程。私人、公共和管理范围共用页面骨架，通过接口范围区分数据。
  * 上传使用 FormData，元数据编辑带 revision；选择文件不代表公开，预览与描述详情由独立组件负责。
@@ -109,9 +110,25 @@ function audienceValues(
 /**
  * 渲染Library组件；props来自父组件，状态变化触发React重新渲染，副作用通过Hook与外部服务同步。
  */
-export default function Library({ admin = false }: { admin?: boolean }) {
-  const [scope, setScope] = useState("private"),
-    [search, setSearch] = useState(""),
+export default function Library({ isAdmin }: { isAdmin: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const scope = params.get("tab") === "public" ? "public" : "private";
+  return (
+    <LibraryContent
+      key={scope}
+      scope={scope}
+      admin={isAdmin && scope === "public"}
+      onChange={(tab) => setParams(tab === "public" ? { tab } : {})}
+    />
+  );
+}
+
+function LibraryContent({ scope, admin, onChange }: {
+  scope: string;
+  admin: boolean;
+  onChange: (tab: string) => void;
+}) {
+  const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [tagQuery, setTagQuery] = useState(""),
     [favorites, setFavorites] = useState(false);
@@ -410,33 +427,24 @@ export default function Library({ admin = false }: { admin?: boolean }) {
     <>
       <div className="pageHead">
         <div>
-          <div className="eyebrow">{admin ? "PUBLIC KNOWLEDGE" : "RESEARCH LIBRARY"}</div>
-          <Title level={2}>{admin ? "公共知识库管理" : "资料库"}</Title>
-          <Text type="secondary">
-            {admin
-              ? "导入经过授权的文件，管理面向实验室成员的公共资料"
-              : "整理你的论文与笔记，按需查阅实验室公共资料"}
-          </Text>
+          <div className="eyebrow">RESEARCH LIBRARY</div>
+          <Title level={2}>资料库</Title>
+          <Text type="secondary">整理你的论文与笔记，按需查阅实验室公共资料</Text>
         </div>
-        {(admin || scope === "private") && (
-          <Button type="primary" size="large" icon={<PlusOutlined />} onClick={upload}>
-            {admin ? "导入公共文档" : "上传文档"}
+      </div>
+      <Tabs
+        activeKey={scope}
+        onChange={onChange}
+        tabBarExtraContent={(admin || scope === "private") && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={upload}>
+            {admin ? "上传公共文档" : "上传文档"}
           </Button>
         )}
-      </div>
-      {!admin && (
-        <Tabs
-          activeKey={scope}
-          onChange={(s) => {
-            setScope(s);
-            setPage(1);
-          }}
-          items={[
-            { key: "private", label: "我的文档" },
-            { key: "public", label: "公共知识库" },
-          ]}
-        />
-      )}
+        items={[
+          { key: "private", label: "我的文档" },
+          { key: "public", label: "公共知识库" },
+        ]}
+      />
       <div className="libraryTools">
         <Input.Search
           value={search}
@@ -478,20 +486,18 @@ export default function Library({ admin = false }: { admin?: boolean }) {
           }
           style={{ width: 220 }}
         />
-        {!admin && (
-          <Space>
-            <Switch
-              aria-label="仅看收藏"
-              checked={favorites}
-              onChange={(v) => {
-                setFavorites(v);
-                setPage(1);
-              }}
-              size="small"
-            />
-            <Text>仅看收藏</Text>
-          </Space>
-        )}
+        <Space>
+          <Switch
+            aria-label="仅看收藏"
+            checked={favorites}
+            onChange={(v) => {
+              setFavorites(v);
+              setPage(1);
+            }}
+            size="small"
+          />
+          <Text>仅看收藏</Text>
+        </Space>
         <Text type="secondary">共 {total} 份</Text>
       </div>
       {error ? (
@@ -648,7 +654,7 @@ export default function Library({ admin = false }: { admin?: boolean }) {
         width={620}
         centered
         styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
-        title={editing ? "编辑文档信息" : admin ? "导入公共文档" : "上传私人文档"}
+        title={editing ? "编辑文档信息" : admin ? "上传公共文档" : "上传私人文档"}
         onCancel={() => !busy && setOpen(false)}
         onOk={save}
         okText={editing ? "保存" : "确认上传"}

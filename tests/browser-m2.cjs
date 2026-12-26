@@ -245,7 +245,7 @@ const errors = [];
     ) {
       await page
         .getByRole("button", {
-          name: new RegExp(publicDoc ? "导入公共文档" : "上传文档"),
+          name: new RegExp(publicDoc ? "上传公共文档" : "上传文档"),
         })
         .click();
       const modal = page.getByRole("dialog");
@@ -976,7 +976,7 @@ const errors = [];
     await tagSearch.press("Escape");
     await login(admin, adminEmail);
     await admin.goto(base + "/admin/library");
-    await admin.getByRole("heading", { name: "公共知识库管理", exact: true }).waitFor();
+    await admin.getByRole("button", { name: "上传公共文档", exact: true }).waitFor();
     assert.equal((await admin.request.get(base + `/api/documents/${mdId}`)).status(), 404);
     assert.equal((await admin.request.get(base + `/api/documents/${mdId}/content`)).status(), 404);
     const publicId = await upload(

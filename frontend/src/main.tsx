@@ -218,11 +218,6 @@ function App() {
                     ...(user.role === "ADMIN"
                       ? [
                           {
-                            key: "/admin/library",
-                            icon: <BookOutlined />,
-                            label: <Link to="/admin/library">公共文档管理</Link>,
-                          },
-                          {
                             key: "/admin/tasks",
                             icon: <ExperimentOutlined />,
                             label: <Link to="/admin/tasks">任务运维</Link>,
@@ -473,7 +468,7 @@ function App() {
                       path="library"
                       element={
                         <Suspense fallback={<Spin />}>
-                          <Library />
+                          <Library isAdmin={user.role === "ADMIN"} />
                         </Suspense>
                       }
                     />
@@ -489,9 +484,7 @@ function App() {
                       path="admin/library"
                       element={
                         user.role === "ADMIN" ? (
-                          <Suspense fallback={<Spin />}>
-                            <Library admin />
-                          </Suspense>
+                          <Navigate to="/library?tab=public" replace />
                         ) : (
                           <Result status="403" title="无管理权限" />
                         )

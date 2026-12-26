@@ -67,10 +67,11 @@ public class DocumentController {
     HttpServletRequest r,
     @RequestParam(defaultValue = "") @Size(max = 100) String search,
     @RequestParam(defaultValue = "") @Size(max = 30) String tag,
+    @RequestParam(defaultValue = "false") boolean favorites,
     @RequestParam(defaultValue = "1") int page,
     @RequestParam(defaultValue = "12") int size
   ) {
-    return documents.list(auth.admin(r), "admin", search, tag, false, page, size);
+    return documents.list(auth.admin(r), "admin", search, tag, favorites, page, size);
   }
 
   @GetMapping("/api/documents/tags")
