@@ -3178,6 +3178,23 @@ a {
   border-radius: 14px;
   box-shadow: 0 12px 40px #16274333;
 }
+.imCallContent {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.imCallResize {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  border: 0;
+  background: transparent;
+  width: 26px;
+  height: 26px;
+  color: #64748b;
+  cursor: nwse-resize;
+  touch-action: none;
+}
 .imCallWindow[hidden] {
   display: none;
 }
@@ -3204,6 +3221,7 @@ a {
   color: #8795a8;
 }
 .imCallWindowBody {
+  overflow: auto;
   padding: 6px 24px 20px;
 }
 .imVoiceInvitee {
@@ -3331,9 +3349,7 @@ a {
   min-width: 0;
   aspect-ratio: 16 / 9;
 }
-.imMediaCamera {
-  max-height: 220px;
-}
+
 .imMediaScreen {
   max-height: min(420px, 50dvh);
 }

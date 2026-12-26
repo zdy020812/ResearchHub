@@ -1,3 +1,4 @@
+import { useRecording } from "./CallRecording";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, Button, Tag, Typography, message } from "antd";
 import {
@@ -53,7 +54,7 @@ type Signal = {
   call_id: number;
   from_user: number;
   from_client: string;
-  kind: "OFFER" | "ANSWER" | "ICE";
+  kind: "OFFER" | "ANSWER" | "ICE" | "RECORD";
   payload: string;
 };
 type Sync = { calls: Call[]; signals: Signal[] };
@@ -184,6 +185,26 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     muted,
   );
 
+  const recording = useRecording(active?.id, active?.conversationId,
+    active?.participants.filter(p => p.id !== userId).map(peerKey) || [],
+    () => (active?.participants || []).map(p => {
+      const key = peerKey(p);
+      const local = p.id === userId;
+      const streams = local ? localVideo : remoteVideo[key];
+      return {
+        audio: local ? media.current : remoteAudio[key]?.stream,
+        camera: local || p.cameraEnabled ? streams?.camera : undefined,
+        screen: local || p.screenSharing ? streams?.screen : undefined,
+      };
+    }),
+    (key, data) => {
+      const peer = peers.current.get(key);
+      if (!peer) return Promise.reject();
+      return signal(peer, "RECORD", data);
+    });
+  const recordingRef = useRef(recording);
+  recordingRef.current = recording;
+
   const incoming =
     !currentId &&
     !busy &&
@@ -197,6 +218,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
 
   /** 释放本地媒体和远端连接，确保挂断、退出登录及卸载页面都会关闭麦克风、摄像头和共享屏幕。 */
   function clearMedia(updateUi = true) {
+    recordingRef.current.sync();
     generation.current++;
     current.current = undefined;
     for (const peer of peers.current.values()) peer.pc.close();
@@ -393,6 +415,11 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
     const peer = peers.current.get(`${event.from_user}:${event.from_client}`);
     if (event.call_id !== current.current) return true;
     // 参与者可能在快照返回后才加入并发出 offer；保留此信令游标，下一轮补齐参与者后再处理。
+    if (event.kind === "RECORD") {
+      if (!recordingRef.current.ready) return false;
+      recordingRef.current.receive(`${event.from_user}:${event.from_client}`, JSON.parse(event.payload));
+      return true;
+    }
     if (!peer) return false;
     await enqueue(peer, async () => {
       const payload = JSON.parse(event.payload);
@@ -448,6 +475,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
             clearMedia();
             message.info("通话已结束");
           } else {
+            recordingRef.current.sync(call.id, call.participants.filter(p => p.id !== userId).map(peerKey));
             reconcile(call);
             // 状态请求偶尔遇到网络失败时，对照服务端快照补同步当前设备的实际状态。
             const self = call.participants.find((person) => person.id === userId);
@@ -809,6 +837,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
       value={{ calls, currentId, busy, start, show: () => setMinimized(false) }}
     >
       {children}
+      {recording.dialogs}
       <div className="imVoiceAudio">
         {Object.entries(remoteAudio).map(([key, value]) => (
           <AudioStream key={key} remote={value} />
@@ -876,7 +905,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
           icon={videoMode ? <VideoCameraOutlined /> : <PhoneOutlined />}
           onClick={() => setMinimized(false)}
         >
-          {active.name} · {duration(active.connectedAt, now)} {muted ? " · 已静音" : ""}
+          {recording.status} {active.name} · {duration(active.connectedAt, now)} {muted ? " · 已静音" : ""}
           {localVideo.screen ? " · 共享中" : ""}
           {active.minutes?.state === "RECORDING" ? " · 纪要记录中" : ""}
         </Button>
@@ -976,6 +1005,7 @@ export function VoiceCallProvider({ userId, children }: { userId: number; childr
               onOpen={() => setMinutesDetail(active.id)}
             />
             <div className="imVoiceActions">
+              {recording.controls}
               {active.group && (
                 <Button icon={<UserAddOutlined />} onClick={() => setInviteOpen(true)}>
                   邀请成员

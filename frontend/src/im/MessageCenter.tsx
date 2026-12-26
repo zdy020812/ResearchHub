@@ -895,7 +895,9 @@ export default function MessageCenter({ user, connected }: { user: User; connect
               }}
             >
               {m.forwarded && m.kind !== "MERGED" && <div className="imForwardLabel">转发消息</div>}
-              {m.kind === "TEXT" ? (
+              {m.kind === "TEXT" && m.recording && /^通话录制-[a-f0-9-]{36}\.(webm|mp4|m4a)$/.test(m.text || "") && !m.forwarded ? (
+                <a href={`/api/im/recordings/${m.id}`} download={m.text}>下载通话录制（{m.text?.split(".").pop()}）</a>
+              ) : m.kind === "TEXT" ? (
                 <MentionText text={m.text || ""} mentions={m.mentions} userId={user.id} />
               ) : m.kind === "MERGED" ? (
                 <MergedRecordCard summary={m.merged} onOpen={() => setMergedDetailId(m.id)} />

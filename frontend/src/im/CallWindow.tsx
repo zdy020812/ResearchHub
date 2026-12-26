@@ -32,6 +32,17 @@ export default function CallWindow({
   const drag = useRef<{ pointerId: number; mouse: Point; origin: Point }>();
   const [position, setPosition] = useState<Point>();
 
+  const [scale, setScale] = useState(1);
+  const [viewport, setViewport] = useState(window.innerWidth);
+  const zoom = Math.min(scale, Math.max(0.8, (viewport - 16) / width));
+  const grip = useRef<{ id: number; x: number; y: number; scale: number; ratio: number }>();
+
+  function resizeTo(value: number) {
+    const left = panel.current?.getBoundingClientRect().left ?? 8;
+    const limit = Math.max(0.8, (window.innerWidth - left - 8) / width);
+    setScale(Math.min(limit, Math.max(Math.min(1, 460 / width), value)));
+  }
+
   function bounded(point: Point): Point {
     const element = panel.current;
     if (!element) return point;
@@ -45,6 +56,7 @@ export default function CallWindow({
     const element = panel.current;
     if (!element || hidden) return;
     function resize() {
+      setViewport(window.innerWidth);
       setPosition((old) => (old ? bounded(old) : undefined));
     }
     const observer = new ResizeObserver(resize);
@@ -113,10 +125,11 @@ export default function CallWindow({
       hidden={hidden}
       className="imCallWindow"
       style={{
-        width,
+        width: width * zoom,
         ...(position ? { left: position.x, top: position.y, transform: "none" } : {}),
       }}
     >
+      <div className="imCallContent" style={{ zoom, maxHeight: `calc((100dvh - 18px) / ${zoom})` }}>
       <header
         className="imCallWindowHeader"
         tabIndex={0}
@@ -134,6 +147,34 @@ export default function CallWindow({
         <HolderOutlined aria-hidden />
       </header>
       <div className="imCallWindowBody">{children}</div>
+      </div>
+      <button
+        type="button"
+        className="imCallResize"
+        aria-label="等比缩放通话窗口"
+        title="拖动或用方向键缩放，双击恢复默认大小"
+        onDoubleClick={() => setScale(1)}
+        onKeyDown={(e) => {
+          if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+          e.preventDefault();
+          resizeTo(zoom + (["ArrowLeft", "ArrowUp"].includes(e.key) ? -0.05 : 0.05));
+        }}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0 || !panel.current) return;
+          const rect = panel.current.getBoundingClientRect();
+          setPosition(bounded({ x: rect.left, y: rect.top }));
+          grip.current = { id: e.pointerId, x: e.clientX, y: e.clientY, scale: zoom, ratio: rect.height / rect.width };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const start = grip.current;
+          if (!start || start.id !== e.pointerId) return;
+          const dx = e.clientX - start.x;
+          const dy = e.clientY - start.y;
+          resizeTo(start.scale + (dx + dy * start.ratio) / (width * (1 + start.ratio ** 2)));
+        }}
+        onLostPointerCapture={() => { grip.current = undefined; }}
+      >◢</button>
     </div>,
     document.body,
   );

@@ -219,4 +219,23 @@ public class ImController {
       .header("X-Content-Type-Options", "nosniff")
       .body(images.content(auth.current(r), message));
   }
+
+  @PostMapping("/conversations/{id}/recordings/{upload}/{part}")
+  public Object uploadRecording(HttpServletRequest r, @PathVariable long id,
+    @PathVariable java.util.UUID upload, @PathVariable int part,
+    @RequestParam(defaultValue = "") String format, @RequestPart("file") MultipartFile file)
+    throws java.io.IOException {
+    if (file.getSize() > 2097152) throw service.bad("录制分片过大");
+    service.recordingPart(auth.current(r), id, upload, part, file.getBytes(), format);
+    return java.util.Map.of("ok", true);
+  }
+
+  @GetMapping("/recordings/{message}")
+  public void recording(HttpServletRequest r, @PathVariable long message,
+    jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+    response.setContentType("application/octet-stream");
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Content-Disposition", "attachment");
+    service.downloadRecording(auth.current(r), message, response.getOutputStream());
+  }
 }

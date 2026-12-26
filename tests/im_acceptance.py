@@ -95,4 +95,7 @@ def main(script="browser-im.cjs"):
 
 
 if __name__ == "__main__":
-    main("browser-meeting.cjs" if "--meeting" in sys.argv[1:] else "browser-im.cjs")
+    if "--recording" in sys.argv[1:]:
+        main("browser-recording.cjs")
+    else:
+        main("browser-meeting.cjs" if "--meeting" in sys.argv[1:] else "browser-im.cjs")

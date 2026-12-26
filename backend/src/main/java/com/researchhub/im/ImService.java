@@ -544,6 +544,9 @@ public class ImService {
       body = message.get("body").toString();
     if (kind.equals("TEXT")) {
       view.put("text", body);
+      if (body.startsWith("通话录制-") && !db.queryForList(
+        "SELECT 1 FROM im_recording_part WHERE message_id=? LIMIT 1", message.get("id")
+      ).isEmpty()) view.put("recording", true);
       if (group) {
         var mentions = messageMentions(number(message, "id"));
         if (!mentions.isEmpty()) view.put("mentions", mentions);
@@ -1354,6 +1357,48 @@ public class ImService {
   /** 在解码图片之前先检查会话成员身份，最终写入仍会在事务内重新验证。 */
   public void assertParticipant(User user, long conversationId) {
     conversation(user, conversationId, false);
+  }
+
+  @Transactional
+  public void recordingPart(User user, long id, UUID upload, int part, byte[] bytes, String format) {
+    if (part < 0 || part >= 256 || bytes.length == 0 || bytes.length > 2097152)
+      throw bad("录制分片大小或序号无效");
+    row("SELECT m.user_id FROM im_conversation_member m JOIN im_conversation c ON c.id=m.conversation_id WHERE c.namespace=? AND m.conversation_id=? AND m.user_id=? FOR UPDATE",
+      namespace, id, user.id);
+    String key = upload.toString();
+    db.update("DELETE FROM im_recording_part WHERE owner_id=? AND message_id IS NULL AND created_at < NOW() - INTERVAL 1 DAY", user.id);
+    db.update("INSERT INTO im_recording_part(owner_id,conversation_id,upload_id,part_no,content) VALUES(?,?,?,?,?)",
+      user.id, id, key, part, bytes);
+    if (format.isEmpty()) return;
+    if (!Set.of("webm","mp4","m4a").contains(format)) throw bad("录制格式无效");
+    var count = db.queryForObject("SELECT COUNT(*) FROM im_recording_part WHERE owner_id=? AND conversation_id=? AND upload_id=? AND message_id IS NULL",
+      Integer.class, user.id, id, key);
+    if (count == null || count != part + 1) throw bad("录制分片不完整");
+    var result = send(user, id, new Send(key, "TEXT", "通话录制-" + key + "." + format, null, List.of()));
+    db.update("UPDATE im_recording_part SET message_id=? WHERE owner_id=? AND conversation_id=? AND upload_id=? AND message_id IS NULL",
+      result.get("id"), user.id, id, key);
+  }
+
+  public void downloadRecording(User user, long message, java.io.OutputStream out) {
+    // 逐片读取，避免 JDBC 驱动将整段录像缓存在 JVM 堆中。
+    String sql = """
+      SELECT p.content FROM im_recording_part p
+      JOIN im_message msg ON msg.id=p.message_id
+      JOIN im_conversation c ON c.id=msg.conversation_id
+      JOIN im_conversation_member m ON m.conversation_id=c.id
+      WHERE c.namespace=? AND msg.id=? AND msg.recalled_at IS NULL
+      AND m.user_id=? AND msg.seq>m.joined_seq AND p.part_no=?
+      AND NOT EXISTS(SELECT 1 FROM im_message_hidden h WHERE h.message_id=msg.id AND h.user_id=m.user_id)
+      """;
+    for (int part = 0; part < 256; part++) {
+      var data = db.queryForList(sql, byte[].class, namespace, message, user.id, part);
+      if (data.isEmpty()) {
+        if (part == 0) throw bad("录制文件不可用");
+        break;
+      }
+      try { out.write(data.get(0)); }
+      catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
   }
 
   public String imageFile(User user, long message) {

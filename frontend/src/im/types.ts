@@ -59,6 +59,7 @@ export type MergedItem = {
 /** 提及使用 UTF-16 范围，服务端保存目标成员编号，转发普通文字时不会自动生成新的提醒。 */
 export type Mention = { userId: number; start: number; end: number };
 export type ChatMessage = {
+  recording?: boolean;
   id: number;
   seq: number;
   sender_id: number;

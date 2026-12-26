@@ -462,7 +462,7 @@ public class VoiceCalls {
     enrolled(id, request.toUser(), target);
     if (
       request.kind() == null ||
-      !Set.of("OFFER", "ANSWER", "ICE").contains(request.kind()) ||
+      !Set.of("OFFER", "ANSWER", "ICE", "RECORD").contains(request.kind()) ||
       request.payload() == null ||
       request.payload().length() > 65536
     ) throw im.bad("无效的通话信令");
@@ -471,9 +471,15 @@ public class VoiceCalls {
       if (payload == null || !payload.isObject()) throw im.bad("无效的通话信令");
       if (
         !"ICE".equals(request.kind()) &&
+        !"RECORD".equals(request.kind()) &&
         (!request.kind().equalsIgnoreCase(payload.path("type").asText()) ||
           !payload.path("sdp").isTextual())
       ) throw im.bad("无效的会话描述");
+      if ("RECORD".equals(request.kind()) && (
+        !Set.of("ask", "yes", "live", "stop").contains(payload.path("action").asText()) ||
+        !Set.of("录音", "录像").contains(payload.path("mode").asText()) ||
+        !payload.path("id").asText().matches("[a-f0-9-]{36}") || request.payload().length() > 256
+      )) throw im.bad("无效的录制通知");
       if ("ICE".equals(request.kind()) && !payload.path("candidate").isTextual()) throw im.bad(
         "无效的 ICE 候选地址"
       );
